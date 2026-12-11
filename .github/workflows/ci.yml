@@ -14,6 +14,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.47.1 # the version the plugin is built and tested with
           cache: true
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed --line-length 120 lib test example/lib
@@ -40,6 +41,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.47.1 # the version the plugin is built and tested with
           cache: true
       - name: Publish the MapSocket Android SDK to a local folder
         working-directory: .deps/mapsocket-android
@@ -64,6 +66,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.47.1 # the version the plugin is built and tested with
           cache: true
       - name: flutter build ios --simulator
         working-directory: example
