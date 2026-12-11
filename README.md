@@ -58,9 +58,8 @@ allprojects {
 With Swift Package Manager (on by default in current Flutter; see `flutter config`), nothing else is needed: the
 plugin's `Package.swift` depends on `https://github.com/mapsocket/mapsocket-ios.git` from `0.1.1`.
 
-With CocoaPods, the plugin's podspec depends on the `MapSocket` pod `~> 0.1.1` from CocoaPods trunk, so `pod install`
-picks it up with no Podfile changes. If trunk doesn't have it yet (or you want to pin the git source), add it to
-`ios/Podfile` from git, inside the `Runner` target:
+With CocoaPods, add the MapSocket iOS SDK to `ios/Podfile` from GitHub, inside the `Runner` target. (CocoaPods trunk
+stopped accepting new pods in December 2026, so the SDK is not on trunk; the plugin's podspec only names it.)
 
 ```ruby
 target 'Runner' do

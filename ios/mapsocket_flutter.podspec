@@ -1,6 +1,6 @@
 #
-# CocoaPods spec for the Flutter plugin. Depends on the MapSocket pod 0.1.1 from CocoaPods trunk. If trunk doesn't have
-# it yet, add it to the app's Podfile from git (see README):
+# CocoaPods spec for the Flutter plugin. Depends on the MapSocket pod 0.1.1, which is not on CocoaPods trunk (read-only
+# since December 2026): the app's Podfile must take it from git (see README):
 #
 #   pod 'MapSocket', :git => 'https://github.com/mapsocket/mapsocket-ios.git', :tag => 'v0.1.1'
 #
