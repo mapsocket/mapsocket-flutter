@@ -1,0 +1,35 @@
+name: mapsocket_flutter
+description: "MapSocket for Flutter: background location tracking, geofence events, trips, places and elevation. Wraps the native MapSocket iOS and Android SDKs."
+version: 0.1.0
+homepage: https://mapsocket.com/docs/api/
+repository: https://github.com/mapsocket/mapsocket-flutter
+issue_tracker: https://github.com/mapsocket/mapsocket-flutter/issues
+# Nothing is published to pub.dev yet.
+publish_to: none
+topics:
+  - location
+  - geofencing
+  - tracking
+  - maps
+
+environment:
+  sdk: ^3.5.0
+  flutter: '>=3.24.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.mapsocket.flutter
+        pluginClass: MapSocketFlutterPlugin
+      ios:
+        pluginClass: MapSocketFlutterPlugin

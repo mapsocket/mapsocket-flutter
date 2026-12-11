@@ -1,0 +1,306 @@
+# MapSocket for Flutter
+
+Background location tracking, geofence, place, region and trip events, place search and elevation for Flutter apps,
+backed by the [MapSocket API](https://mapsocket.com/docs/api/).
+
+This plugin wraps the native MapSocket SDKs, which do the tracking, offline queueing, retries and stationary
+detection:
+
+- iOS: [mapsocket-ios](https://github.com/mapsocket/mapsocket-ios) 0.1.1 (iOS 15+)
+- Android: [mapsocket-android](https://github.com/mapsocket/mapsocket-android) 0.1.0 (minSdk 24 for this plugin)
+
+Version 0.1.0. MIT licence. Nothing is published to pub.dev yet.
+
+## Install
+
+Until the package is on pub.dev, depend on it from git:
+
+```yaml
+dependencies:
+  mapsocket_flutter:
+    git:
+      url: https://github.com/mapsocket/mapsocket-flutter.git
+      ref: v0.1.0
+```
+
+### Android: JitPack
+
+The Android SDK isn't on Maven Central yet; the plugin pulls it from [JitPack](https://jitpack.io) as
+`com.github.mapsocket:mapsocket-android:v0.1.0`. The plugin adds the JitPack repository to your Gradle projects
+itself. If your app declares repositories centrally in `android/settings.gradle(.kts)`
+(`dependencyResolutionManagement` with `RepositoriesMode.FAIL_ON_PROJECT_REPOS`), add it there:
+
+```kotlin
+// android/settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://jitpack.io") }
+    }
+}
+```
+
+or, with the default Flutter template, in `android/build.gradle.kts`:
+
+```kotlin
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://jitpack.io") }
+    }
+}
+```
+
+### iOS: CocoaPods or Swift Package Manager
+
+With Swift Package Manager (on by default in current Flutter; see `flutter config`), nothing else is needed: the
+plugin's `Package.swift` depends on `https://github.com/mapsocket/mapsocket-ios.git` from `0.1.1`.
+
+With CocoaPods, the plugin's podspec depends on the `MapSocket` pod `~> 0.1.1` from CocoaPods trunk, so `pod install`
+picks it up with no Podfile changes. If trunk doesn't have it yet (or you want to pin the git source), add it to
+`ios/Podfile` from git, inside the `Runner` target:
+
+```ruby
+target 'Runner' do
+  use_frameworks!
+  pod 'MapSocket', :git => 'https://github.com/mapsocket/mapsocket-ios.git', :tag => 'v0.1.1'
+  flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+end
+```
+
+Set the app's iOS deployment target to 15.0 or later (`platform :ios, '15.0'` in the Podfile; Xcode → Runner →
+Minimum Deployments).
+
+## Platform setup
+
+### iOS: Info.plist
+
+| Key | Why |
+|---|---|
+| `NSLocationWhenInUseUsageDescription` | Shown when asking for location while the app is in use. Required. |
+| `NSLocationAlwaysAndWhenInUseUsageDescription` | Shown when asking for Always (background) access. Required for background tracking. |
+| `UIBackgroundModes` → `location` | Lets `responsive` and `continuous` keep tracking in the background (Xcode: Signing & Capabilities → Background Modes → Location updates). |
+
+```xml
+<key>NSLocationWhenInUseUsageDescription</key>
+<string>We use your location to detect when you arrive at and leave places.</string>
+<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+<string>We use your location in the background to detect arrivals, even when the app is closed.</string>
+<key>UIBackgroundModes</key>
+<array>
+  <string>location</string>
+</array>
+```
+
+Without the `location` background mode, standard updates stop when the app goes to the background; `efficient`
+(significant-change) still works.
+
+**Background relaunch.** When iOS relaunches a terminated app for a location event, the Flutter engine may not start,
+so Dart's `MapSocket.initialize` never runs. Call `restoreTracking()` from your `AppDelegate`; it initializes the iOS
+SDK with the settings from the last Dart `initialize` call, which resumes tracking if it was on:
+
+```swift
+import Flutter
+import UIKit
+import mapsocket_flutter
+
+@main
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  override func application(
+    _ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+  ) -> Bool {
+    MapSocketFlutterPlugin.restoreTracking()
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+  // …
+}
+```
+
+(Android needs nothing: the Android SDK restores itself from its saved settings, including after a reboot.)
+
+### Android: AndroidManifest.xml
+
+The SDK's manifest already declares `INTERNET`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`,
+`RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_LOCATION`; they merge into your app. Add the
+two that are your choice to `android/app/src/main/AndroidManifest.xml`:
+
+```xml
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Tracking while the app is closed ("Allow all the time"). Google Play reviews apps that declare it. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Shows the continuous preset's foreground-service notification on Android 13+. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    …
+</manifest>
+```
+
+## Quick start
+
+Use your **publishable** key (`pk_live_…`). Secret keys (`sk_…`) are refused: `initialize` throws a
+`MapSocketException` with code `secret_key_not_allowed` ("Secret keys must never ship in apps; use a publishable key
+(pk_live_…)") before anything reaches native code.
+
+```dart
+import 'package:mapsocket_flutter/mapsocket_flutter.dart';
+
+Future<void> startMapSocket() async {
+  await MapSocket.initialize('pk_live_example');
+  await MapSocket.setUserId('courier-118'); // required before tracking; persisted
+  await MapSocket.setDescription('Van 3');
+  await MapSocket.setMetadata({'shift': 2});
+
+  final permission = await MapSocket.requestPermissions(background: true);
+  if (!permission.isGranted) return;
+
+  // One location now:
+  final result = await MapSocket.trackOnce();
+  print('At ${result.place?.name}, ${result.events.length} events');
+
+  // Background tracking (persisted; resumes after restarts):
+  await MapSocket.startTracking(TrackingOptions.responsive);
+}
+
+void listen() {
+  MapSocket.events.listen((batch) {
+    for (final event in batch.events) {
+      if (event.type == GeoEventType.enteredGeofence) {
+        print('Entered ${event.geofence?.externalId}');
+      }
+    }
+  });
+  MapSocket.locations.listen((update) => print('${update.status.name} ${update.location.latitude}'));
+  MapSocket.errors.listen((error) => print('MapSocket error ${error.code}: ${error.message}'));
+}
+```
+
+### Tracking options
+
+| Preset | Behaviour |
+|---|---|
+| `TrackingOptions.efficient` | ~every 15 min, low power. iOS: significant-change service (survives termination). |
+| `TrackingOptions.responsive` | ~every 2.5 min while moving; one `stopped` location, then quiet while stationary. |
+| `TrackingOptions.continuous` | ~every 30 s at GPS accuracy. Android: foreground service with a notification. |
+
+Each platform applies its own tuned values for a preset. Override fields with `copyWith`, or build your own:
+
+```dart
+await MapSocket.startTracking(
+  TrackingOptions.continuous.copyWith(notificationTitle: 'On a delivery'),
+);
+
+await MapSocket.startTracking(const TrackingOptions.custom(
+  desiredIntervalSeconds: 60,
+  distanceFilterMeters: 25,
+  desiredAccuracy: DesiredAccuracy.high,
+  stopWhenStationary: true,
+));
+```
+
+`useSignificantLocationChanges` is iOS only; `foregroundService`, `notificationTitle` and `notificationText` are
+Android only.
+
+### Context, places, elevation
+
+```dart
+final context = await MapSocket.getContext(37.7749, -122.4194);
+final places = await MapSocket.searchPlaces(37.7749, -122.4194, radius: 500, categories: ['coffee-shop']);
+final elevation = await MapSocket.getElevation(
+  const [Coordinate(36.5785, -118.2923)],
+  units: ElevationUnits.feet,
+);
+```
+
+### Trips
+
+```dart
+await MapSocket.startTrip(const TripOptions(
+  externalId: 'order-42',
+  destinationGeofenceTag: 'store',
+  destinationGeofenceExternalId: 'sf-01',
+  mode: TripMode.car,
+));
+await MapSocket.updateTrip(const TripUpdate(status: TripStatus.arrived));
+await MapSocket.completeTrip(); // or cancelTrip(); both default to the active trip
+```
+
+### Errors
+
+Every call throws one type, `MapSocketException`:
+
+| Field | Meaning |
+|---|---|
+| `status` | HTTP status, or `0` for errors on the device (no network, no permission, not initialized…) |
+| `code` | API code (`invalid_request`, `plan_limit`, `rate_limited`, …) or an SDK code (`MapSocketErrorCode`) |
+| `message` | Human-readable message |
+| `retryAfter` | Seconds from the API's `Retry-After` header, when sent |
+
+The native SDKs already retry 429 `rate_limited`, 502/503/504 and network errors (max 3, with backoff) and queue
+failed track calls for later; `isRetryable` tells you whether an error was of that kind.
+
+## API
+
+| Dart | Notes |
+|---|---|
+| `MapSocket.initialize(publishableKey, {options})` | `MapSocketOptions(baseUrl, logLevel, timeout)` |
+| `setUserId(id)` / `getUserId()` | Required before tracking. Persisted. |
+| `setDescription(text)` / `setMetadata(map)` | Sent with every location. Persisted. |
+| `getPermissionStatus()` / `requestPermissions(background:)` | `PermissionStatus.notDetermined / restricted / denied / foreground / background` |
+| `trackOnce()` → `TrackResult` | One location now, one `POST /v1/track` |
+| `startTracking(options)` / `stopTracking()` / `isTracking()` | Presets or custom `TrackingOptions` |
+| `events` / `locations` / `errors` | `Stream<GeoEventBatch>`, `Stream<LocationUpdate>`, `Stream<MapSocketException>` |
+| `getContext(lat, lng)` → `ContextResult` | `GET /v1/context` |
+| `searchPlaces(lat, lng, {radius, limit, chains, categories})` → `List<Place>` | `GET /v1/search/places` |
+| `getElevation(points, {units})` → `ElevationResult` | 1–100 points |
+| `startTrip`, `updateTrip`, `completeTrip`, `cancelTrip` → `TripResult` | `getActiveTripId()` |
+
+Models keep the API's original JSON in `raw` for fields this version doesn't model yet. Event types unknown to this
+version parse as `GeoEventType.unknown` with the string in `rawType`.
+
+## Platform differences
+
+- **User-Agent:** iOS requests are sent as `mapsocket-flutter/0.1.0`. The Android SDK 0.1.0 has no User-Agent
+  override, so Android requests go out as `mapsocket-android/0.1.0`.
+- **Permissions:** Android 11+ sends the user to Settings for "Allow all the time"; `requestPermissions` asks for
+  foreground access (and notifications on Android 13+) first, then background. Android can't tell "not asked" from
+  "denied" on its own; the plugin remembers whether it asked.
+- **Errors stream:** iOS also reports `trackOnce` failures on `MapSocket.errors`; Android reports only background
+  tracking errors there (call errors are thrown either way).
+- **Events from trips:** Android emits trip events on `MapSocket.events` too (with no user).
+
+## Example
+
+[`example/`](example/) is a small app: permissions, track once, start/stop tracking, context, elevation and a live log
+of the three streams. Run it with your publishable key:
+
+```sh
+cd example
+flutter run --dart-define=MAPSOCKET_KEY=pk_live_example
+```
+
+## Development
+
+```sh
+flutter pub get
+flutter analyze
+flutter test
+```
+
+Building the example against local SDK checkouts (before the native SDKs have release tags):
+
+```sh
+# Android: publish the SDK to a folder and point the plugin at it.
+(cd ../mapsocket-android && ./gradlew :mapsocket:publishReleasePublicationToMavenLocal -Dmaven.repo.local=$PWD/../.m2-mapsocket)
+MAPSOCKET_ANDROID_MAVEN_REPO=$PWD/../.m2-mapsocket flutter build apk --debug   # from example/
+
+# iOS (Swift Package Manager): build against a local mapsocket-ios checkout.
+MAPSOCKET_IOS_PATH=/path/to/mapsocket-ios flutter build ios --simulator --no-codesign   # from example/
+```
+
+The Dart tests mock the method and event channels; they make no network calls.
+
+## Licence
+
+MIT. Copyright (c) 2026 MapSocket.

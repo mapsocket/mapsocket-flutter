@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  dart:
+    name: Analyze and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed --line-length 120 lib test example/lib
+      - run: flutter analyze
+      - run: flutter test
+
+  android:
+    name: Build the example APK
+    runs-on: ubuntu-latest
+    needs: dart
+    env:
+      # Build against the Android SDK from source, published to a folder (JitPack needs a release tag).
+      MAPSOCKET_ANDROID_MAVEN_REPO: ${{ github.workspace }}/.m2-mapsocket
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: mapsocket/mapsocket-android
+          path: .deps/mapsocket-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Publish the MapSocket Android SDK to a local folder
+        working-directory: .deps/mapsocket-android
+        run: ./gradlew :mapsocket:publishReleasePublicationToMavenLocal -Dmaven.repo.local=$MAPSOCKET_ANDROID_MAVEN_REPO
+      - name: flutter build apk --debug
+        working-directory: example
+        run: flutter build apk --debug
+
+  ios:
+    name: Build the example for the iOS simulator
+    runs-on: macos-latest
+    needs: dart
+    env:
+      # Build against the iOS SDK from source (Swift Package Manager reads this in ios/mapsocket_flutter/Package.swift).
+      MAPSOCKET_IOS_PATH: ${{ github.workspace }}/.deps/mapsocket-ios
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: mapsocket/mapsocket-ios
+          path: .deps/mapsocket-ios
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: flutter build ios --simulator
+        working-directory: example
+        run: flutter build ios --simulator --no-codesign --debug

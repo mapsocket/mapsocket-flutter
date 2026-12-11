@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Location, internet, boot and foreground-service permissions come from the MapSocket Android SDK's manifest.
+         Apps add ACCESS_BACKGROUND_LOCATION and POST_NOTIFICATIONS themselves when they need them. -->
+</manifest>
