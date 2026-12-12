@@ -46,7 +46,7 @@ void main() {
         'baseUrl': 'https://staging.example.com',
         'logLevel': 'debug',
         'timeoutMillis': 5000,
-        'userAgent': 'mapsocket-flutter/0.1.0',
+        'userAgent': 'mapsocket-flutter/0.1.1',
       });
     });
 
