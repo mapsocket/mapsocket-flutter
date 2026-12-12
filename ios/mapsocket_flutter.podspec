@@ -6,7 +6,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'mapsocket_flutter'
-  s.version          = '0.1.0'
+  s.version          = '0.1.1'
   s.summary          = 'MapSocket for Flutter: location tracking, geofence events, trips, places and elevation.'
   s.description      = <<-DESC
 Flutter plugin wrapping the MapSocket iOS SDK: background location tracking with battery-aware presets, geofence,
