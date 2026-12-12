@@ -9,18 +9,12 @@ detection:
 - iOS: [mapsocket-ios](https://github.com/mapsocket/mapsocket-ios) 0.1.1 (iOS 15+)
 - Android: [mapsocket-android](https://github.com/mapsocket/mapsocket-android) 0.1.0 (minSdk 24 for this plugin)
 
-Version 0.1.0. MIT licence. Nothing is published to pub.dev yet.
+MIT licence. On [pub.dev](https://pub.dev/packages/mapsocket_flutter).
 
 ## Install
 
-Until the package is on pub.dev, depend on it from git:
-
-```yaml
-dependencies:
-  mapsocket_flutter:
-    git:
-      url: https://github.com/mapsocket/mapsocket-flutter.git
-      ref: v0.1.0
+```sh
+flutter pub add mapsocket_flutter
 ```
 
 ### Android: JitPack
