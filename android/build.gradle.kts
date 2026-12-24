@@ -23,7 +23,12 @@ buildscript {
 // Local development: publish the SDK to a folder (`./gradlew :mapsocket:publishToMavenLocal
 // -Dmaven.repo.local=/some/dir` in mapsocket-android) and set MAPSOCKET_ANDROID_MAVEN_REPO=/some/dir (or the Gradle
 // property mapsocket.androidMavenRepo). The plugin then uses com.mapsocket:mapsocket-android:0.1.0 from that folder.
-val mapsocketAndroidVersion = "0.1.0"
+//
+// Newer SDK: set the Gradle property mapsocket.androidSdkVersion (e.g. in the app's android/gradle.properties) to use
+// a newer MapSocket Android SDK release than the default below, without waiting for a plugin release.
+val mapsocketAndroidVersion: String =
+    (findProperty("mapsocket.androidSdkVersion") as String?)?.trim()?.removePrefix("v")?.takeIf { it.isNotEmpty() }
+        ?: "0.1.0"
 val localSdkRepo: String? =
     (findProperty("mapsocket.androidMavenRepo") as String?) ?: System.getenv("MAPSOCKET_ANDROID_MAVEN_REPO")
 
