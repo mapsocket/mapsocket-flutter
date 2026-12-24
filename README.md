@@ -47,6 +47,13 @@ allprojects {
 }
 ```
 
+To use a newer MapSocket Android SDK release than the one this plugin version defaults to, set it in
+`android/gradle.properties`:
+
+```properties
+mapsocket.androidSdkVersion=0.1.0
+```
+
 ### iOS: CocoaPods or Swift Package Manager
 
 With Swift Package Manager (on by default in current Flutter; see `flutter config`), nothing else is needed: the
@@ -262,6 +269,24 @@ version parse as `GeoEventType.unknown` with the string in `rawType`.
 - **Errors stream:** iOS also reports `trackOnce` failures on `MapSocket.errors`; Android reports only background
   tracking errors there (call errors are thrown either way).
 - **Events from trips:** Android emits trip events on `MapSocket.events` too (with no user).
+
+## What gets sent with each location
+
+The native SDKs build every `POST /v1/track` call, including the background ones sent while Flutter isn't running.
+Each call carries `latitude`, `longitude`, `accuracy`, `recordedAt`, `stopped` (stationary detection), `foreground`
+(app state), `mocked` (the OS's mock / simulated-location flag), `deviceType`, `deviceOS`, `deviceMake`,
+`deviceModel`, a per-install `deviceId`, and your `description` and `metadata`.
+
+Newer native SDKs (iOS after 0.1.1, Android after 0.1.0) also send these device-reported fields:
+
+- `speed` (m/s) and `course` (degrees, 0–360) from the fix, left out when the OS reports them as unknown;
+- `emulator`: the iOS Simulator, or an Android emulator detected from `Build` fingerprint/model/hardware checks;
+- `rooted`: a best-effort jailbreak / root check.
+
+They only add to MapSocket's server-side fraud score. Nothing on the device is blocked or changes because of them,
+and they need no extra permissions. The plugin needs no change to send them. Once those native releases are out,
+raise the iOS SDK tag in your Podfile (the pod dependency is `~> 0.1.1`; Swift Package Manager resolves
+`from: "0.1.1"`) and set `mapsocket.androidSdkVersion` (see [Android: JitPack](#android-jitpack)).
 
 ## Example
 
