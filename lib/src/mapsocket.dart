@@ -19,7 +19,7 @@ import 'options.dart';
 /// ```
 abstract final class MapSocket {
   /// The plugin version, sent as `User-Agent: mapsocket-flutter/<version>` where the native SDK allows it.
-  static const version = '0.1.1';
+  static const version = '0.1.2';
   static const userAgent = 'mapsocket-flutter/$version';
 
   static const secretKeyMessage = 'Secret keys must never ship in apps; use a publishable key (pk_live_…)';
