@@ -6,8 +6,8 @@ backed by the [MapSocket API](https://mapsocket.com/docs/api/).
 This plugin wraps the native MapSocket SDKs, which do the tracking, offline queueing, retries and stationary
 detection:
 
-- iOS: [mapsocket-ios](https://github.com/mapsocket/mapsocket-ios) 0.1.1 (iOS 15+)
-- Android: [mapsocket-android](https://github.com/mapsocket/mapsocket-android) 0.1.0 (minSdk 24 for this plugin)
+- iOS: [mapsocket-ios](https://github.com/mapsocket/mapsocket-ios) 0.1.2 (iOS 15+)
+- Android: [mapsocket-android](https://github.com/mapsocket/mapsocket-android) 0.1.1 (minSdk 24 for this plugin)
 
 MIT licence. On [pub.dev](https://pub.dev/packages/mapsocket_flutter).
 
@@ -20,7 +20,7 @@ flutter pub add mapsocket_flutter
 ### Android: JitPack
 
 The Android SDK isn't on Maven Central yet; the plugin pulls it from [JitPack](https://jitpack.io) as
-`com.github.mapsocket:mapsocket-android:v0.1.0`. The plugin adds the JitPack repository to your Gradle projects
+`com.github.mapsocket:mapsocket-android:v0.1.1`. The plugin adds the JitPack repository to your Gradle projects
 itself. If your app declares repositories centrally in `android/settings.gradle(.kts)`
 (`dependencyResolutionManagement` with `RepositoriesMode.FAIL_ON_PROJECT_REPOS`), add it there:
 
@@ -51,13 +51,13 @@ To use a newer MapSocket Android SDK release than the one this plugin version de
 `android/gradle.properties`:
 
 ```properties
-mapsocket.androidSdkVersion=0.1.0
+mapsocket.androidSdkVersion=0.1.1
 ```
 
 ### iOS: CocoaPods or Swift Package Manager
 
 With Swift Package Manager (on by default in current Flutter; see `flutter config`), nothing else is needed: the
-plugin's `Package.swift` depends on `https://github.com/mapsocket/mapsocket-ios.git` from `0.1.1`.
+plugin's `Package.swift` depends on `https://github.com/mapsocket/mapsocket-ios.git` from `0.1.2`.
 
 With CocoaPods, add the MapSocket iOS SDK to `ios/Podfile` from GitHub, inside the `Runner` target. (CocoaPods trunk
 stopped accepting new pods in December 2026, so the SDK is not on trunk; the plugin's podspec only names it.)
@@ -65,7 +65,7 @@ stopped accepting new pods in December 2026, so the SDK is not on trunk; the plu
 ```ruby
 target 'Runner' do
   use_frameworks!
-  pod 'MapSocket', :git => 'https://github.com/mapsocket/mapsocket-ios.git', :tag => 'v0.1.1'
+  pod 'MapSocket', :git => 'https://github.com/mapsocket/mapsocket-ios.git', :tag => 'v0.1.2'
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
 end
 ```
@@ -261,8 +261,8 @@ version parse as `GeoEventType.unknown` with the string in `rawType`.
 
 ## Platform differences
 
-- **User-Agent:** iOS requests are sent as `mapsocket-flutter/0.1.0`. The Android SDK 0.1.0 has no User-Agent
-  override, so Android requests go out as `mapsocket-android/0.1.0`.
+- **User-Agent:** iOS requests are sent as `mapsocket-flutter/0.1.2`. The Android SDK 0.1.1 has no User-Agent
+  override, so Android requests go out as `mapsocket-android/0.1.1`.
 - **Permissions:** Android 11+ sends the user to Settings for "Allow all the time"; `requestPermissions` asks for
   foreground access (and notifications on Android 13+) first, then background. Android can't tell "not asked" from
   "denied" on its own; the plugin remembers whether it asked.
@@ -277,16 +277,15 @@ Each call carries `latitude`, `longitude`, `accuracy`, `recordedAt`, `stopped` (
 (app state), `mocked` (the OS's mock / simulated-location flag), `deviceType`, `deviceOS`, `deviceMake`,
 `deviceModel`, a per-install `deviceId`, and your `description` and `metadata`.
 
-Newer native SDKs (iOS after 0.1.1, Android after 0.1.0) also send these device-reported fields:
+The native SDKs this plugin uses by default (iOS 0.1.2, Android 0.1.1) also send these device-reported fields:
 
 - `speed` (m/s) and `course` (degrees, 0–360) from the fix, left out when the OS reports them as unknown;
 - `emulator`: the iOS Simulator, or an Android emulator detected from `Build` fingerprint/model/hardware checks;
 - `rooted`: a best-effort jailbreak / root check.
 
 They only add to MapSocket's server-side fraud score. Nothing on the device is blocked or changes because of them,
-and they need no extra permissions. The plugin needs no change to send them. Once those native releases are out,
-raise the iOS SDK tag in your Podfile (the pod dependency is `~> 0.1.1`; Swift Package Manager resolves
-`from: "0.1.1"`) and set `mapsocket.androidSdkVersion` (see [Android: JitPack](#android-jitpack)).
+and they need no extra permissions. Apps that pin older native SDKs (a Podfile tag before `v0.1.2`, or
+`mapsocket.androidSdkVersion` below 0.1.1) don't send them.
 
 ## Example
 

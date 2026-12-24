@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
-- Android: the Gradle property `mapsocket.androidSdkVersion` picks a newer MapSocket Android SDK release than the
-  plugin's default (0.1.0), so apps don't have to wait for a plugin release.
+- Uses the MapSocket iOS SDK 0.1.2 (the pod dependency is now `~> 0.1.2`; Swift Package Manager `from: "0.1.2"`) and
+  the MapSocket Android SDK 0.1.1 by default. Track calls now also send the device-reported `speed`, `course`,
+  `emulator` and `rooted` fields for MapSocket's fraud score.
+- Android: the Gradle property `mapsocket.androidSdkVersion` picks a different MapSocket Android SDK release than the
+  plugin's default, so apps don't have to wait for a plugin release.
 - README: lists the fields every track call sends, including the device-reported `speed`, `course`, `emulator` and
   `rooted` that the next native MapSocket SDK releases add for the fraud score. The native SDKs build the track body
   (in the background too), so the plugin needs no code change for them.
