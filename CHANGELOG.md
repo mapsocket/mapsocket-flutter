@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+Waits for the MapSocket iOS SDK 0.2.0 and Android SDK 0.2.0, which aren't released yet.
+
+- Uses the MapSocket iOS SDK 0.2.0 (the pod dependency is now `~> 0.2.0`; Swift Package Manager `from: "0.2.0"`) and
+  the MapSocket Android SDK 0.2.0 by default. Older native SDKs no longer build with the plugin, so
+  `mapsocket.androidSdkVersion` must be 0.2.0 or later.
+- Device attestation, opt-in: `MapSocketOptions(attestation: true)` turns on App Attest (iOS) or Play Integrity
+  (Android) in the native SDK. Default off. `cloudProjectNumber` (Android only) is for apps distributed outside Google
+  Play. The host app needs the App Attest capability (iOS) or a linked Google Cloud project and service account
+  (Android), plus the dashboard setup in the README. It's skipped silently where unsupported (iOS Simulator, Android
+  devices and emulators without Play, Android below 7.0) and never delays tracking. On iOS the setting is saved with
+  the rest of the configuration, so `restoreTracking()` keeps it after a background relaunch.
+- Models: `TrackedUser.fraud` (`UserFraud`: `passed`, `device`), `DeviceAttestation` (`platform`, `verdict`,
+  `rawVerdict`, `attestedAt`, `expiresAt`), `AttestationVerdict` (`passed`, `failed`, `unknown`, `other`), and
+  `TrackedUser.recordedAt`. Android event batches now carry `fraud` and `recordedAt` on the user too.
+- Track calls send `timeZone`, the device's IANA time zone. The native SDKs add it; there is no option.
+
 ## 0.1.2
 
 - Uses the MapSocket iOS SDK 0.1.2 (the pod dependency is now `~> 0.1.2`; Swift Package Manager `from: "0.1.2"`) and

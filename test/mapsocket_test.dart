@@ -46,8 +46,33 @@ void main() {
         'baseUrl': 'https://staging.example.com',
         'logLevel': 'debug',
         'timeoutMillis': 5000,
+        'attestation': false,
         'userAgent': 'mapsocket-flutter/0.1.2',
       });
+    });
+
+    test('passes attestation and cloudProjectNumber through, off by default', () async {
+      await MapSocket.initialize('pk_live_example');
+      expect(argsOf('initialize'), containsPair('attestation', false));
+      expect(argsOf('initialize').containsKey('cloudProjectNumber'), isFalse);
+
+      calls.clear();
+      await MapSocket.initialize(
+        'pk_live_example',
+        options: const MapSocketOptions(attestation: true, cloudProjectNumber: 123456789012),
+      );
+      expect(argsOf('initialize'), containsPair('attestation', true));
+      expect(argsOf('initialize'), containsPair('cloudProjectNumber', 123456789012));
+    });
+
+    test('refuses a cloudProjectNumber that is not positive', () async {
+      for (final n in [0, -5]) {
+        await expectLater(
+          MapSocket.initialize('pk_live_example', options: MapSocketOptions(cloudProjectNumber: n)),
+          throwsA(isA<MapSocketException>().having((e) => e.code, 'code', 'invalid_request')),
+        );
+      }
+      expect(calls, isEmpty);
     });
 
     test('uses defaults', () async {
@@ -165,6 +190,15 @@ void main() {
       expect(user.country!.allowed, isTrue);
       expect(user.state!.name, 'California');
       expect(user.metadata, {'shift': 2});
+      expect(user.recordedAt, '2026-12-11T09:59:58.000Z');
+      expect(user.lastSeenAt, '2026-12-11T10:00:00.000Z');
+      expect(user.fraud!.passed, isTrue);
+      final device = user.fraud!.device!;
+      expect(device.platform, 'ios');
+      expect(device.verdict, AttestationVerdict.passed);
+      expect(device.rawVerdict, 'passed');
+      expect(device.attestedAt, '2026-12-11T09:00:00.000Z');
+      expect(device.expiresAt, '2026-12-12T09:00:00.000Z');
 
       expect(result.events, hasLength(2));
       final entered = result.events.first;
@@ -186,6 +220,24 @@ void main() {
       expect(result.place!.name, 'Blue Bottle');
       expect(result.country!.name, 'United States');
       expect(result.state, isNull);
+    });
+
+    test('trackOnce reads a user without fraud, or fraud without a device', () async {
+      responses['trackOnce'] = (_) => <String, Object?>{
+            'user': {'userId': 'a'},
+          };
+      expect((await MapSocket.trackOnce()).user!.fraud, isNull);
+      expect((await MapSocket.trackOnce()).user!.recordedAt, isNull);
+
+      responses['trackOnce'] = (_) => <String, Object?>{
+            'user': {
+              'userId': 'a',
+              'fraud': {'passed': false, 'device': null},
+            },
+          };
+      final fraud = (await MapSocket.trackOnce()).user!.fraud!;
+      expect(fraud.passed, isFalse);
+      expect(fraud.device, isNull);
     });
 
     test('trackOnce tolerates a sparse result', () async {
@@ -586,6 +638,18 @@ void main() {
   });
 
   group('models', () {
+    test('AttestationVerdict reads known values and keeps unknown ones as other', () {
+      expect(AttestationVerdict.fromName('passed'), AttestationVerdict.passed);
+      expect(AttestationVerdict.fromName('failed'), AttestationVerdict.failed);
+      expect(AttestationVerdict.fromName('unknown'), AttestationVerdict.unknown);
+      expect(AttestationVerdict.fromName('other'), AttestationVerdict.other);
+      expect(AttestationVerdict.fromName(null), AttestationVerdict.other);
+      final device = DeviceAttestation.fromJson({'platform': 'android', 'verdict': 'suspicious'})!;
+      expect(device.verdict, AttestationVerdict.other);
+      expect(device.rawVerdict, 'suspicious');
+      expect(device.expiresAt, isNull);
+    });
+
     test('GeoEventType round-trips every API value', () {
       for (final t in GeoEventType.values.where((t) => t != GeoEventType.unknown)) {
         expect(GeoEventType.fromValue(t.value), t);

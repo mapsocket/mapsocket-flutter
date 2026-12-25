@@ -63,10 +63,13 @@ abstract final class MapSocket {
 
   // ---------------------------------------------------------------- setup
 
-  /// Sets the key and options, and resumes tracking if it was on when the app last ran.
+  /// Sets the key and options, and resumes tracking if it was on when the app last ran. With
+  /// [MapSocketOptions.attestation], the native SDK also starts device attestation (App Attest / Play Integrity) in
+  /// the background.
   ///
   /// Throws [MapSocketException] `secret_key_not_allowed` for an `sk_` key (checked here, before the native SDK
-  /// sees it) and `invalid_key` for an empty one.
+  /// sees it), `invalid_key` for an empty one, and `invalid_request` for a [MapSocketOptions.cloudProjectNumber]
+  /// that isn't positive.
   static Future<void> initialize(String publishableKey, {MapSocketOptions options = const MapSocketOptions()}) async {
     final key = publishableKey.trim();
     if (key.isEmpty) {
@@ -81,6 +84,14 @@ abstract final class MapSocket {
         status: 0,
         code: MapSocketErrorCode.secretKeyNotAllowed,
         message: secretKeyMessage,
+      );
+    }
+    final cloudProjectNumber = options.cloudProjectNumber;
+    if (cloudProjectNumber != null && cloudProjectNumber <= 0) {
+      throw const MapSocketException(
+        status: 0,
+        code: MapSocketErrorCode.invalidRequest,
+        message: 'cloudProjectNumber must be a positive Google Cloud project number.',
       );
     }
     await _invoke<void>('initialize', {

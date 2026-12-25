@@ -6,8 +6,8 @@ backed by the [MapSocket API](https://mapsocket.com/docs/api/).
 This plugin wraps the native MapSocket SDKs, which do the tracking, offline queueing, retries and stationary
 detection:
 
-- iOS: [mapsocket-ios](https://github.com/mapsocket/mapsocket-ios) 0.1.2 (iOS 15+)
-- Android: [mapsocket-android](https://github.com/mapsocket/mapsocket-android) 0.1.1 (minSdk 24 for this plugin)
+- iOS: [mapsocket-ios](https://github.com/mapsocket/mapsocket-ios) 0.2.0 (iOS 15+)
+- Android: [mapsocket-android](https://github.com/mapsocket/mapsocket-android) 0.2.0 (minSdk 24 for this plugin)
 
 MIT licence. On [pub.dev](https://pub.dev/packages/mapsocket_flutter).
 
@@ -20,7 +20,7 @@ flutter pub add mapsocket_flutter
 ### Android: JitPack
 
 The Android SDK isn't on Maven Central yet; the plugin pulls it from [JitPack](https://jitpack.io) as
-`com.github.mapsocket:mapsocket-android:v0.1.1`. The plugin adds the JitPack repository to your Gradle projects
+`com.github.mapsocket:mapsocket-android:v0.2.0`. The plugin adds the JitPack repository to your Gradle projects
 itself. If your app declares repositories centrally in `android/settings.gradle(.kts)`
 (`dependencyResolutionManagement` with `RepositoriesMode.FAIL_ON_PROJECT_REPOS`), add it there:
 
@@ -51,13 +51,16 @@ To use a newer MapSocket Android SDK release than the one this plugin version de
 `android/gradle.properties`:
 
 ```properties
-mapsocket.androidSdkVersion=0.1.1
+mapsocket.androidSdkVersion=0.2.1
 ```
+
+This plugin version needs Android SDK 0.2.0 or later (for the attestation options and `user.fraud`); older ones don't
+compile with it.
 
 ### iOS: CocoaPods or Swift Package Manager
 
 With Swift Package Manager (on by default in current Flutter; see `flutter config`), nothing else is needed: the
-plugin's `Package.swift` depends on `https://github.com/mapsocket/mapsocket-ios.git` from `0.1.2`.
+plugin's `Package.swift` depends on `https://github.com/mapsocket/mapsocket-ios.git` from `0.2.0`.
 
 With CocoaPods, add the MapSocket iOS SDK to `ios/Podfile` from GitHub, inside the `Runner` target. (CocoaPods trunk
 stopped accepting new pods in December 2026, so the SDK is not on trunk; the plugin's podspec only names it.)
@@ -65,7 +68,7 @@ stopped accepting new pods in December 2026, so the SDK is not on trunk; the plu
 ```ruby
 target 'Runner' do
   use_frameworks!
-  pod 'MapSocket', :git => 'https://github.com/mapsocket/mapsocket-ios.git', :tag => 'v0.1.2'
+  pod 'MapSocket', :git => 'https://github.com/mapsocket/mapsocket-ios.git', :tag => 'v0.2.0'
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
 end
 ```
@@ -244,7 +247,7 @@ failed track calls for later; `isRetryable` tells you whether an error was of th
 
 | Dart | Notes |
 |---|---|
-| `MapSocket.initialize(publishableKey, {options})` | `MapSocketOptions(baseUrl, logLevel, timeout)` |
+| `MapSocket.initialize(publishableKey, {options})` | `MapSocketOptions(baseUrl, logLevel, timeout, attestation, cloudProjectNumber)` |
 | `setUserId(id)` / `getUserId()` | Required before tracking. Persisted. |
 | `setDescription(text)` / `setMetadata(map)` | Sent with every location. Persisted. |
 | `getPermissionStatus()` / `requestPermissions(background:)` | `PermissionStatus.notDetermined / restricted / denied / foreground / background` |
@@ -261,8 +264,8 @@ version parse as `GeoEventType.unknown` with the string in `rawType`.
 
 ## Platform differences
 
-- **User-Agent:** iOS requests are sent as `mapsocket-flutter/0.1.2`. The Android SDK 0.1.1 has no User-Agent
-  override, so Android requests go out as `mapsocket-android/0.1.1`.
+- **User-Agent:** iOS requests are sent as `mapsocket-flutter/<version>`. The Android SDK has no User-Agent
+  override, so Android requests go out as `mapsocket-android/<version>`.
 - **Permissions:** Android 11+ sends the user to Settings for "Allow all the time"; `requestPermissions` asks for
   foreground access (and notifications on Android 13+) first, then background. Android can't tell "not asked" from
   "denied" on its own; the plugin remembers whether it asked.
@@ -277,15 +280,67 @@ Each call carries `latitude`, `longitude`, `accuracy`, `recordedAt`, `stopped` (
 (app state), `mocked` (the OS's mock / simulated-location flag), `deviceType`, `deviceOS`, `deviceMake`,
 `deviceModel`, a per-install `deviceId`, and your `description` and `metadata`.
 
-The native SDKs this plugin uses by default (iOS 0.1.2, Android 0.1.1) also send these device-reported fields:
+The native SDKs this plugin uses by default (iOS 0.2.0, Android 0.2.0) also send these device-reported fields:
 
 - `speed` (m/s) and `course` (degrees, 0–360) from the fix, left out when the OS reports them as unknown;
 - `emulator`: the iOS Simulator, or an Android emulator detected from `Build` fingerprint/model/hardware checks;
-- `rooted`: a best-effort jailbreak / root check.
+- `rooted`: a best-effort jailbreak / root check;
+- `timeZone`: the device's IANA time zone (e.g. `Europe/Lisbon`), which the server compares with the location for
+  its time-zone mismatch check. The native SDKs send it on every call; there is no option for it.
 
 They only add to MapSocket's server-side fraud score. Nothing on the device is blocked or changes because of them,
-and they need no extra permissions. Apps that pin older native SDKs (a Podfile tag before `v0.1.2`, or
-`mapsocket.androidSdkVersion` below 0.1.1) don't send them.
+and they need no extra permissions. `speed`, `course`, `emulator` and `rooted` came with iOS 0.1.2 and Android
+0.1.1, `timeZone` with iOS 0.2.0 and Android 0.2.0.
+
+## Device attestation
+
+Off by default. With `attestation: true`, the native SDKs prove to MapSocket that track calls come from your genuine
+app on a real device: Apple's App Attest on iOS, Google Play Integrity on Android. The verdict feeds MapSocket's fraud
+checks. It needs a paid plan.
+
+```dart
+await MapSocket.initialize('pk_live_example', options: const MapSocketOptions(attestation: true));
+
+// Android app distributed only outside Google Play: also pass its Google Cloud project number.
+await MapSocket.initialize(
+  'pk_live_example',
+  options: const MapSocketOptions(attestation: true, cloudProjectNumber: 123456789012),
+);
+```
+
+Set up, once:
+
+- **iOS:** in Xcode, Runner → Signing & Capabilities → + Capability → **App Attest** (entitlement
+  `com.apple.developer.devicecheck.appattest-environment`). In the MapSocket dashboard, set your **Team ID** and
+  **bundle ID** under the fraud checks' device attestation setup.
+- **Android:** in the Google Play Console, link a Google Cloud project to the app for the Play Integrity API (Protected
+  with Play → Play Integrity API → Link Cloud project). Create a service account in that project and download a JSON
+  key. In the MapSocket dashboard, turn on device integrity checks and set the **package name** and the **service
+  account key**. `cloudProjectNumber` is only for apps not on Google Play. Needs Android 7.0 (API 24) or later; read
+  Google's Play Integrity terms before turning it on. The native SDK's README has the details.
+
+What happens:
+
+- The native SDK attests at start-up (once a user id is set) and again shortly before the verdict expires, with
+  backoff after errors. It runs in the background: track calls never wait for it.
+- It is skipped silently where it can't run: the iOS Simulator, Macs, Android devices and emulators without the Play
+  Store, Android below 7.0.
+- No new permissions or Info.plist keys.
+
+The verdict comes back on track results as `user.fraud.device`:
+
+```dart
+final result = await MapSocket.trackOnce();
+final device = result.user?.fraud?.device;
+print('${device?.verdict} until ${device?.expiresAt}'); // AttestationVerdict.passed / failed / unknown
+```
+
+With the publishable key the app uses, `user.fraud` holds only `passed` and `device`; the score, signals and block
+state are for your server (secret key, webhooks). Both may be null. Like the device fields above, the verdict only
+feeds MapSocket's server-side checks; the SDK doesn't change anything on the device because of it.
+
+`TrackedUser.recordedAt` is the stored location's own time (the `recordedAt` it was sent with); `lastSeenAt` is when
+MapSocket received it, by the server's clock.
 
 ## Example
 
@@ -311,6 +366,8 @@ Building the example against local SDK checkouts (before the native SDKs have re
 # Android: publish the SDK to a folder and point the plugin at it.
 (cd ../mapsocket-android && ./gradlew :mapsocket:publishReleasePublicationToMavenLocal -Dmaven.repo.local=$PWD/../.m2-mapsocket)
 MAPSOCKET_ANDROID_MAVEN_REPO=$PWD/../.m2-mapsocket flutter build apk --debug   # from example/
+# If the checkout's version (mapsocket/build.gradle.kts) isn't the plugin's default, name it:
+#   env MAPSOCKET_ANDROID_MAVEN_REPO=… ORG_GRADLE_PROJECT_mapsocket.androidSdkVersion=<version> flutter build apk --debug
 
 # iOS (Swift Package Manager): build against a local mapsocket-ios checkout.
 MAPSOCKET_IOS_PATH=/path/to/mapsocket-ios flutter build ios --simulator --no-codesign   # from example/

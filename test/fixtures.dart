@@ -30,8 +30,18 @@ const trackResultJson = <String, Object?>{
     'country': {'type': 'country', 'code': 'US', 'name': 'United States', 'flag': '🇺🇸', 'allowed': true},
     'state': {'type': 'state', 'code': 'CA', 'name': 'California'},
     'metadata': {'shift': 2},
+    'recordedAt': '2026-12-11T09:59:58.000Z',
     'lastSeenAt': '2026-12-11T10:00:00.000Z',
     'updatedAt': '2026-12-11T10:00:00.000Z',
+    'fraud': {
+      'passed': true,
+      'device': {
+        'platform': 'ios',
+        'verdict': 'passed',
+        'attestedAt': '2026-12-11T09:00:00.000Z',
+        'expiresAt': '2026-12-12T09:00:00.000Z',
+      },
+    },
   },
   'events': [
     {
