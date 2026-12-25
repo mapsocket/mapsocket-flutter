@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import com.mapsocket.Coordinate
 import com.mapsocket.DesiredAccuracy
+import com.mapsocket.DeviceAttestation
 import com.mapsocket.ElevationResult
 import com.mapsocket.ElevationUnits
 import com.mapsocket.GeoEvent
@@ -26,6 +27,7 @@ import com.mapsocket.TripMode
 import com.mapsocket.TripOptions
 import com.mapsocket.TripStatus
 import com.mapsocket.TripUpdate
+import com.mapsocket.UserFraud
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -154,6 +156,9 @@ public class MapSocketFlutterPlugin :
                             baseUrl = call.argument<String>("baseUrl") ?: "https://api.mapsocket.com",
                             logLevel = logLevel(call.argument<String>("logLevel")),
                             timeoutMillis = call.argument<Number>("timeoutMillis")?.toInt() ?: 10_000,
+                            // Play Integrity; the Android SDK skips it on API < 24 and where Play Integrity can't run.
+                            attestation = call.argument<Boolean>("attestation") ?: false,
+                            cloudProjectNumber = call.argument<Number>("cloudProjectNumber")?.toLong(),
                         ),
                     )
                     // The Android SDK has no User-Agent override yet; requests go out as mapsocket-android/<version>.
@@ -398,9 +403,25 @@ public class MapSocketFlutterPlugin :
         "country" to regionToMap(u.country),
         "state" to regionToMap(u.state),
         "metadata" to u.metadata,
+        "recordedAt" to u.recordedAt,
         "lastSeenAt" to u.lastSeenAt,
         "updatedAt" to u.updatedAt,
+        "fraud" to fraudToMap(u.fraud),
     )
+
+    /** `user.fraud` as the API sends it to a publishable key: `passed` and `device` (the same shape iOS sends). */
+    private fun fraudToMap(f: UserFraud?): Map<String, Any?>? = f?.let {
+        mapOf("passed" to it.passed, "device" to deviceToMap(it.device))
+    }
+
+    private fun deviceToMap(d: DeviceAttestation?): Map<String, Any?>? = d?.let {
+        mapOf(
+            "platform" to it.platform,
+            "verdict" to it.verdict.value,
+            "attestedAt" to it.attestedAt,
+            "expiresAt" to it.expiresAt,
+        )
+    }
 
     private fun locationUpdateToMap(u: LocationUpdate): Map<String, Any?> = mapOf(
         "location" to mapOf(

@@ -50,6 +50,9 @@ public final class MapSocketFlutterPlugin: NSObject, FlutterPlugin, FlutterStrea
             options.timeout = millis.doubleValue / 1000
         }
         options.userAgent = args["userAgent"] as? String
+        // App Attest; skipped silently by the iOS SDK where unsupported (Simulator, Mac). `cloudProjectNumber` is
+        // Android-only.
+        options.attestation = (args["attestation"] as? Bool) ?? false
         try MapSocket.initialize(publishableKey: key, options: options)
     }
 

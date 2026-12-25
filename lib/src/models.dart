@@ -330,6 +330,87 @@ class GeoEvent {
 }
 
 /// The tracked user after a location.
+/// A device attestation verdict, as MapSocket's server decided it.
+enum AttestationVerdict {
+  passed,
+  failed,
+
+  /// Apple or Google couldn't give a verdict this time.
+  unknown,
+
+  /// A value this plugin version doesn't know; see [DeviceAttestation.rawVerdict].
+  other;
+
+  static AttestationVerdict fromName(String? name) {
+    for (final v in values) {
+      if (v != other && v.name == name) return v;
+    }
+    return other;
+  }
+}
+
+/// `user.fraud.device`: the server's verdict on the device's last attestation (App Attest on iOS, Play Integrity on
+/// Android).
+class DeviceAttestation {
+  const DeviceAttestation({
+    required this.verdict,
+    required this.rawVerdict,
+    this.platform,
+    this.attestedAt,
+    this.expiresAt,
+    this.raw = const {},
+  });
+
+  /// `ios` or `android`.
+  final String? platform;
+  final AttestationVerdict verdict;
+
+  /// The verdict string as the API sent it.
+  final String rawVerdict;
+
+  /// ISO-8601, when the verdict was made.
+  final String? attestedAt;
+
+  /// ISO-8601, when the verdict stops counting; null when unknown.
+  final String? expiresAt;
+  final Map<String, Object?> raw;
+
+  static DeviceAttestation? fromJson(Object? json) {
+    final m = _mapOrNull(json);
+    if (m == null) return null;
+    final rawVerdict = _string(m['verdict']) ?? '';
+    return DeviceAttestation(
+      platform: _string(m['platform']),
+      verdict: AttestationVerdict.fromName(rawVerdict),
+      rawVerdict: rawVerdict,
+      attestedAt: _string(m['attestedAt']),
+      expiresAt: _string(m['expiresAt']),
+      raw: m,
+    );
+  }
+}
+
+/// `user.fraud`: the fraud check on the user's last fix.
+///
+/// With the publishable key the app uses, the API sends only `passed` and `device`; the score, signals and block
+/// state go to your server (secret key, webhooks). Both may be missing.
+class UserFraud {
+  const UserFraud({this.passed, this.device, this.raw = const {}});
+
+  /// Whether the fix passed the project's fraud checks.
+  final bool? passed;
+
+  /// The device's last attestation; null when the device hasn't attested.
+  final DeviceAttestation? device;
+  final Map<String, Object?> raw;
+
+  static UserFraud? fromJson(Object? json) {
+    final m = _mapOrNull(json);
+    if (m == null) return null;
+    return UserFraud(passed: _bool(m['passed']), device: DeviceAttestation.fromJson(m['device']), raw: m);
+  }
+}
+
 class TrackedUser {
   const TrackedUser({
     required this.userId,
@@ -344,8 +425,10 @@ class TrackedUser {
     this.country,
     this.state,
     this.metadata,
+    this.recordedAt,
     this.lastSeenAt,
     this.updatedAt,
+    this.fraud,
     this.raw = const {},
   });
 
@@ -361,8 +444,16 @@ class TrackedUser {
   final Region? country;
   final Region? state;
   final Map<String, Object?>? metadata;
+
+  /// ISO-8601. The stored location's own time (the `recordedAt` it was sent with).
+  final String? recordedAt;
+
+  /// ISO-8601. When MapSocket last received a fix for this user, by the server's clock.
   final String? lastSeenAt;
   final String? updatedAt;
+
+  /// The fraud check on the user's last fix, when the API sends one.
+  final UserFraud? fraud;
   final Map<String, Object?> raw;
 
   static TrackedUser? fromJson(Object? json) {
@@ -381,8 +472,10 @@ class TrackedUser {
       country: Region.fromJson(m['country']),
       state: Region.fromJson(m['state']),
       metadata: _mapOrNull(m['metadata']),
+      recordedAt: _string(m['recordedAt']),
       lastSeenAt: _string(m['lastSeenAt']),
       updatedAt: _string(m['updatedAt']),
+      fraud: UserFraud.fromJson(m['fraud']),
       raw: m,
     );
   }
