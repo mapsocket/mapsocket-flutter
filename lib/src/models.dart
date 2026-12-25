@@ -329,7 +329,6 @@ class GeoEvent {
   }
 }
 
-/// The tracked user after a location.
 /// A device attestation verdict, as MapSocket's server decided it.
 enum AttestationVerdict {
   passed,
@@ -411,6 +410,7 @@ class UserFraud {
   }
 }
 
+/// The tracked user after a location.
 class TrackedUser {
   const TrackedUser({
     required this.userId,
