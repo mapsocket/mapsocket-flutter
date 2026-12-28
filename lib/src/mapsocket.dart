@@ -282,6 +282,7 @@ abstract final class MapSocket {
     if (polyline != null && (polyline.isEmpty || polyline.length > 20000)) {
       _invalid('polyline must be 1–20,000 characters.');
     }
+    if (precision != null && polyline == null) _invalid('precision is only for a polyline.');
     if (precision != null && precision != 5 && precision != 6) _invalid('precision must be 5 or 6.');
     if (samples != null && spacing != null) _invalid('Give samples or spacing, not both.');
     if (samples != null && (samples < 2 || samples > 100)) _invalid('samples must be 2–100.');

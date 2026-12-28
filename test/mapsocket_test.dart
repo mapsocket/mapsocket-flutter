@@ -433,6 +433,7 @@ void main() {
         () => MapSocket.getElevationProfile(line: List.filled(1001, const Coordinate(0, 0))),
         () => MapSocket.getElevationProfile(polyline: ''),
         () => MapSocket.getElevationProfile(polyline: 'abc', precision: 7),
+        () => MapSocket.getElevationProfile(line: const [Coordinate(0, 0), Coordinate(1, 1)], precision: 5),
         () => MapSocket.getElevationProfile(polyline: 'abc', samples: 10, spacing: 5),
         () => MapSocket.getElevationProfile(polyline: 'abc', samples: 1),
         () => MapSocket.getElevationProfile(polyline: 'abc', samples: 101),
