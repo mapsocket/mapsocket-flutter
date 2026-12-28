@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.2.0
+
+- Uses the MapSocket iOS SDK 0.2.0 (the pod dependency is now `~> 0.2.0`; Swift Package Manager `from: "0.2.0"`;
+  CocoaPods users take `:tag => 'v0.2.0'` in their Podfile) and the MapSocket Android SDK 0.2.0 by default.
+  `mapsocket.androidSdkVersion` still overrides the Android one.
+- New calls:
+  - `MapSocket.getElevationProfile(line: … | polyline: …, precision:, samples: | spacing:, units:)` →
+    `ElevationProfile` (`POST /v1/elevation/profile`): evenly spaced samples along a line or an encoded polyline, its
+    length, the lowest and highest point, and the total ascent and descent.
+  - `MapSocket.searchGeofences(lat, lng, {radius, tags, limit})` → `List<Geofence>` (`GET /v1/search/geofences`),
+    nearest first, each with its `distance`.
+  - `MapSocket.checkPoints(points, {tag})` → `List<PointCheckResult>` (`POST /v1/geofences/check`): which geofences
+    each of up to 1,000 `CheckPoint`s is inside.
+  - `MapSocket.checkGeofence(tag, externalId, lat, lng)` → `GeofenceCheckResult`
+    (`GET /v1/geofences/{tag}/{externalId}/check`): inside or not, and the distance to the edge.
+  - All four are stateless: no user is updated and no events fire. Arguments out of range throw
+    `MapSocketException` `invalid_request` before anything reaches native code.
+- Trips with stops (planned by your server with its secret key): `Trip.stops` (`TripStop`, `TripStopStatus`),
+  `Trip.currentStopIndex` and `Trip.currentStop`, and `Trip.externalProjectId` / `externalTaskId`.
+- `TrackedUser.trip`: the user's active trip, when they have one.
+- `GeoEvent.data` (free-form extra facts) and `GeoEvent.tripStop` (`TripStopEventData`: `stopIndex`, `stopCount`,
+  `stop`) for the new event types `GeoEventType.approachingTripStop` and `GeoEventType.arrivedAtTripStop`, and for
+  the `updatedTrip` a skipped stop sends.
+- `GeoEventType.failedFraudCheck` (`user.failed_fraud_check`).
+- `Geofence.distance` (from `searchGeofences`), and `externalProjectId` / `externalTaskId` on `Geofence` and
+  `GeofenceRef`.
+- All new fields parse leniently: missing or mistyped values are null (or empty lists), never an error.
+
 ## 0.1.2
 
 - Uses the MapSocket iOS SDK 0.1.2 (the pod dependency is now `~> 0.1.2`; Swift Package Manager `from: "0.1.2"`) and

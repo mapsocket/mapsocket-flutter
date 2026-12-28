@@ -9,7 +9,7 @@ let mapSocketIOS: Package.Dependency = {
     if let path = ProcessInfo.processInfo.environment["MAPSOCKET_IOS_PATH"], !path.isEmpty {
         return .package(path: path)
     }
-    return .package(url: "https://github.com/mapsocket/mapsocket-ios.git", from: "0.1.2")
+    return .package(url: "https://github.com/mapsocket/mapsocket-ios.git", from: "0.2.0")
 }()
 
 let package = Package(

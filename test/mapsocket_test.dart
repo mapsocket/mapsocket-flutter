@@ -46,7 +46,7 @@ void main() {
         'baseUrl': 'https://staging.example.com',
         'logLevel': 'debug',
         'timeoutMillis': 5000,
-        'userAgent': 'mapsocket-flutter/0.1.2',
+        'userAgent': 'mapsocket-flutter/0.2.0',
       });
     });
 
@@ -362,6 +362,257 @@ void main() {
     });
   });
 
+  group('elevation profile', () {
+    const profileJson = <String, Object?>{
+      'units': 'ft',
+      'length': 4821.7,
+      'minElevation': 8350,
+      'maxElevation': 14505,
+      'ascent': 6100.5,
+      'descent': 12,
+      'elevations': [
+        {'latitude': 36.5785, 'longitude': -118.2923, 'distance': 0, 'elevation': 8350},
+        {'latitude': 36.5868, 'longitude': -118.24, 'distance': 4821.7, 'elevation': null},
+      ],
+    };
+
+    test('a line: sends the points, samples and units and parses the profile', () async {
+      responses['getElevationProfile'] = (_) => profileJson;
+      final profile = await MapSocket.getElevationProfile(
+        line: const [Coordinate(36.5785, -118.2923), Coordinate(36.5868, -118.24)],
+        samples: 2,
+        units: ElevationUnits.feet,
+      );
+      expect(argsOf('getElevationProfile'), {
+        'line': [
+          {'latitude': 36.5785, 'longitude': -118.2923},
+          {'latitude': 36.5868, 'longitude': -118.24},
+        ],
+        'samples': 2,
+        'units': 'ft',
+      });
+      expect(profile.units, ElevationUnits.feet);
+      expect(profile.length, 4821.7);
+      expect(profile.minElevation, 8350.0);
+      expect(profile.maxElevation, 14505.0);
+      expect(profile.ascent, 6100.5);
+      expect(profile.descent, 12.0);
+      expect(profile.elevations, hasLength(2));
+      expect(profile.elevations.first.distance, 0.0);
+      expect(profile.elevations.first.elevation, 8350.0);
+      expect(profile.elevations.last.latitude, 36.5868);
+      expect(profile.elevations.last.elevation, isNull);
+      expect(profile.raw['length'], 4821.7);
+    });
+
+    test('a polyline: sends polyline, precision and spacing', () async {
+      responses['getElevationProfile'] = (_) => profileJson;
+      await MapSocket.getElevationProfile(polyline: '_p~iF~ps|U_ulLnnqC', precision: 6, spacing: 25);
+      expect(argsOf('getElevationProfile'), {
+        'polyline': '_p~iF~ps|U_ulLnnqC',
+        'precision': 6,
+        'spacing': 25.0,
+        'units': 'm',
+      });
+    });
+
+    test('tolerates a sparse profile', () async {
+      responses['getElevationProfile'] = (_) => <String, Object?>{'elevations': 'nope'};
+      final profile = await MapSocket.getElevationProfile(polyline: 'abc');
+      expect(profile.units, ElevationUnits.meters);
+      expect(profile.length, isNull);
+      expect(profile.ascent, isNull);
+      expect(profile.elevations, isEmpty);
+    });
+
+    test('rejects bad arguments without calling native', () async {
+      final bad = <Future<ElevationProfile> Function()>[
+        () => MapSocket.getElevationProfile(),
+        () => MapSocket.getElevationProfile(line: const [Coordinate(0, 0)], polyline: 'abc'),
+        () => MapSocket.getElevationProfile(line: const [Coordinate(0, 0)]),
+        () => MapSocket.getElevationProfile(line: List.filled(1001, const Coordinate(0, 0))),
+        () => MapSocket.getElevationProfile(polyline: ''),
+        () => MapSocket.getElevationProfile(polyline: 'abc', precision: 7),
+        () => MapSocket.getElevationProfile(polyline: 'abc', samples: 10, spacing: 5),
+        () => MapSocket.getElevationProfile(polyline: 'abc', samples: 1),
+        () => MapSocket.getElevationProfile(polyline: 'abc', samples: 101),
+        () => MapSocket.getElevationProfile(polyline: 'abc', spacing: 0.5),
+        () => MapSocket.getElevationProfile(polyline: 'abc', spacing: double.nan),
+      ];
+      for (final call in bad) {
+        await expectLater(
+          call(),
+          throwsA(isA<MapSocketException>()
+              .having((e) => e.code, 'code', 'invalid_request')
+              .having((e) => e.status, 'status', 0)),
+        );
+      }
+      expect(calls, isEmpty);
+    });
+  });
+
+  group('geofence search and checks', () {
+    test('searchGeofences sends only set filters and parses distance and task ids', () async {
+      responses['searchGeofences'] = (_) => geofenceSearchJson;
+      final geofences = await MapSocket.searchGeofences(37.8, -122.27, radius: 2000, tags: ['store'], limit: 5);
+      expect(argsOf('searchGeofences'), {
+        'latitude': 37.8,
+        'longitude': -122.27,
+        'radius': 2000.0,
+        'tags': ['store'],
+        'limit': 5,
+      });
+      expect(geofences, hasLength(2));
+      expect(geofences.first.externalId, 'oak-01');
+      expect(geofences.first.distance, 0.0);
+      expect(geofences.first.externalProjectId, 'proj-1');
+      expect(geofences.first.externalTaskId, 'task-2');
+      expect(geofences.last.distance, 812.4);
+      expect(geofences.last.externalProjectId, isNull);
+    });
+
+    test('searchGeofences with defaults and no results', () async {
+      responses['searchGeofences'] = (_) => null;
+      expect(await MapSocket.searchGeofences(1, 2), isEmpty);
+      expect(argsOf('searchGeofences'), {'latitude': 1.0, 'longitude': 2.0});
+    });
+
+    test('a non-list result is an invalid_response', () async {
+      responses['searchGeofences'] = (_) => {'geofences': []};
+      await expectLater(
+        MapSocket.searchGeofences(1, 2),
+        throwsA(isA<MapSocketException>().having((e) => e.code, 'code', 'invalid_response')),
+      );
+    });
+
+    test('checkPoints sends points with ids and the tag, and parses results in order', () async {
+      responses['checkPoints'] = (_) => [
+            {
+              'id': 'stop-1',
+              'latitude': 37.7749,
+              'longitude': -122.4194,
+              'inside': true,
+              'geofences': [
+                {
+                  'id': 'gf_1',
+                  'tag': 'store',
+                  'externalId': 'sf-01',
+                  'description': 'SF store',
+                  'externalProjectId': 'proj-1',
+                  'externalTaskId': 'task-1',
+                },
+              ],
+            },
+            {'latitude': 0, 'longitude': 0, 'inside': false, 'geofences': []},
+            {
+              'id': 'legacy',
+              'latitude': 1,
+              'longitude': 1,
+              'geofences': [
+                {'id': 'gf_9'},
+              ]
+            },
+          ];
+      final results = await MapSocket.checkPoints(
+        const [CheckPoint(37.7749, -122.4194, id: 'stop-1'), CheckPoint(0, 0), CheckPoint(1, 1, id: 'legacy')],
+        tag: 'store',
+      );
+      expect(argsOf('checkPoints'), {
+        'points': [
+          {'id': 'stop-1', 'latitude': 37.7749, 'longitude': -122.4194},
+          {'latitude': 0.0, 'longitude': 0.0},
+          {'id': 'legacy', 'latitude': 1.0, 'longitude': 1.0},
+        ],
+        'tag': 'store',
+      });
+      expect(results, hasLength(3));
+      final first = results.first;
+      expect(first.id, 'stop-1');
+      expect(first.inside, isTrue);
+      expect(first.latitude, 37.7749);
+      expect(first.geofences.single.externalId, 'sf-01');
+      expect(first.geofences.single.externalProjectId, 'proj-1');
+      expect(first.geofences.single.externalTaskId, 'task-1');
+      expect(first.geofences.single.metadata, isNull);
+      expect(results[1].id, isNull);
+      expect(results[1].inside, isFalse);
+      expect(results[1].geofences, isEmpty);
+      // No `inside` from the server: inferred from the geofences.
+      expect(results[2].inside, isTrue);
+    });
+
+    test('checkPoints without a tag sends none', () async {
+      responses['checkPoints'] = (_) => <Object?>[];
+      await MapSocket.checkPoints(const [CheckPoint(1, 2)]);
+      expect(argsOf('checkPoints'), {
+        'points': [
+          {'latitude': 1.0, 'longitude': 2.0},
+        ],
+      });
+    });
+
+    test('checkPoints rejects 0 or more than 1,000 points without calling native', () async {
+      await expectLater(MapSocket.checkPoints(const []), throwsA(isA<MapSocketException>()));
+      await expectLater(
+        MapSocket.checkPoints(List.filled(1001, const CheckPoint(0, 0))),
+        throwsA(isA<MapSocketException>().having((e) => e.code, 'code', 'invalid_request')),
+      );
+      expect(calls, isEmpty);
+    });
+
+    test('checkGeofence sends the geofence and point and parses the result', () async {
+      responses['checkGeofence'] = (_) => {
+            'inside': false,
+            'distance': 42.5,
+            'geofence': {
+              'id': 'gf_1',
+              'tag': 'store',
+              'externalId': 'sf-01',
+              'description': 'SF store',
+              'externalProjectId': 'proj-1',
+              'externalTaskId': 'task-1',
+            },
+          };
+      final result = await MapSocket.checkGeofence('store', 'sf-01', 37.7749, -122.4194);
+      expect(argsOf('checkGeofence'), {
+        'tag': 'store',
+        'externalId': 'sf-01',
+        'latitude': 37.7749,
+        'longitude': -122.4194,
+      });
+      expect(result.inside, isFalse);
+      expect(result.distance, 42.5);
+      expect(result.geofence!.externalId, 'sf-01');
+      expect(result.geofence!.externalTaskId, 'task-1');
+    });
+
+    test('checkGeofence tolerates a sparse result and maps not_found', () async {
+      responses['checkGeofence'] = (_) => <String, Object?>{};
+      final sparse = await MapSocket.checkGeofence('store', 'sf-01', 0, 0);
+      expect(sparse.inside, isFalse);
+      expect(sparse.distance, isNull);
+      expect(sparse.geofence, isNull);
+
+      responses['checkGeofence'] = (_) => throw PlatformException(
+            code: 'not_found',
+            message: 'No such geofence.',
+            details: {'status': 404, 'code': 'not_found', 'message': 'No such geofence.'},
+          );
+      await expectLater(
+        MapSocket.checkGeofence('store', 'nope', 0, 0),
+        throwsA(isA<MapSocketException>()
+            .having((e) => e.status, 'status', 404)
+            .having((e) => e.code, 'code', MapSocketErrorCode.notFound)),
+      );
+    });
+
+    test('checkGeofence rejects an empty tag or externalId without calling native', () async {
+      await expectLater(MapSocket.checkGeofence('', 'sf-01', 0, 0), throwsA(isA<MapSocketException>()));
+      await expectLater(MapSocket.checkGeofence('store', '', 0, 0), throwsA(isA<MapSocketException>()));
+      expect(calls, isEmpty);
+    });
+  });
+
   group('trips', () {
     test('startTrip maps options and parses the trip', () async {
       responses['startTrip'] = (_) => tripResultJson;
@@ -431,6 +682,56 @@ void main() {
       expect(result.trip.status, isNull);
       expect(result.trip.rawStatus, 'teleported');
       expect(result.events, isEmpty);
+    });
+
+    test('a trip with stops and task ids', () async {
+      responses['updateTrip'] = (_) => {'trip': stopsTripJson};
+      final trip = (await MapSocket.updateTrip(const TripUpdate(status: TripStatus.started))).trip;
+      expect(trip.externalProjectId, 'proj-1');
+      expect(trip.externalTaskId, 'task-9');
+      expect(trip.currentStopIndex, 1);
+      // The non-map entry is dropped; the rest keep their API index, or their place in the list.
+      expect(trip.stops, hasLength(3));
+
+      final first = trip.stops[0];
+      expect(first.index, 0);
+      expect(first.externalId, 'drop-a');
+      expect(first.geofenceTag, 'customer');
+      expect(first.geofenceExternalId, 'c-1');
+      expect(first.location, const Coordinate(37.77, -122.41));
+      expect(first.radius, isNull);
+      expect(first.status, TripStopStatus.arrived);
+      expect(first.arrivedAt, '2026-12-11T10:10:00.000Z');
+      expect(first.eta, isNull);
+
+      final current = trip.currentStop!;
+      expect(current.externalId, 'drop-b');
+      expect(current.radius, 75.0);
+      expect(current.status, TripStopStatus.approaching);
+      expect(current.eta!.duration, 4.5);
+      expect(current.eta!.distance, 1200.0);
+
+      final odd = trip.stops[2];
+      expect(odd.index, 3);
+      expect(odd.status, isNull);
+      expect(odd.rawStatus, 'rerouted');
+      expect(odd.location, isNull);
+    });
+
+    test('a single-destination trip has no stops', () async {
+      responses['startTrip'] = (_) => tripResultJson;
+      final trip = (await MapSocket.startTrip(const TripOptions(externalId: 'order-42'))).trip;
+      expect(trip.stops, isEmpty);
+      expect(trip.currentStopIndex, isNull);
+      expect(trip.currentStop, isNull);
+      expect(trip.externalProjectId, isNull);
+      expect(trip.externalTaskId, isNull);
+    });
+
+    test('currentStop is null when the index is out of range', () {
+      final trip = Trip.fromJson({...stopsTripJson, 'currentStopIndex': 9});
+      expect(trip.currentStop, isNull);
+      expect(Trip.fromJson({...stopsTripJson, 'stops': 'nope'}).stops, isEmpty);
     });
 
     test('getActiveTripId', () async {
@@ -592,6 +893,100 @@ void main() {
       }
       expect(GeoEventType.fromValue('unknown'), GeoEventType.unknown);
       expect(GeoEventType.fromValue(null), GeoEventType.unknown);
+    });
+
+    test('the trip stop and fraud check event types', () {
+      expect(GeoEventType.fromValue('user.approaching_trip_stop'), GeoEventType.approachingTripStop);
+      expect(GeoEventType.fromValue('user.arrived_at_trip_stop'), GeoEventType.arrivedAtTripStop);
+      expect(GeoEventType.fromValue('user.failed_fraud_check'), GeoEventType.failedFraudCheck);
+    });
+
+    test('GeoEvent.data and tripStop', () {
+      final event = GeoEvent.fromJson({
+        'id': 'evt_3',
+        'type': 'user.arrived_at_trip_stop',
+        'userId': 'courier-118',
+        'trip': {'id': 'trp_2'},
+        'data': {
+          'stopIndex': 1,
+          'stopCount': 3,
+          'stop': {
+            'externalId': 'drop-b',
+            'status': 'arrived',
+            'location': {
+              'type': 'Point',
+              'coordinates': [-122.27, 37.80],
+            },
+            'arrivedAt': '2026-12-11T10:30:00.000Z',
+          },
+        },
+      });
+      expect(event.type, GeoEventType.arrivedAtTripStop);
+      expect(event.data!['stopCount'], 3);
+      final tripStop = event.tripStop!;
+      expect(tripStop.stopIndex, 1);
+      expect(tripStop.stopCount, 3);
+      // The stop has no index of its own here: it takes stopIndex.
+      expect(tripStop.stop.index, 1);
+      expect(tripStop.stop.externalId, 'drop-b');
+      expect(tripStop.stop.status, TripStopStatus.arrived);
+      expect(tripStop.stop.location, const Coordinate(37.80, -122.27));
+    });
+
+    test('GeoEvent.data is free-form; tripStop needs a stop object', () {
+      final fraud = GeoEvent.fromJson({
+        'id': 'evt_4',
+        'type': 'user.failed_fraud_check',
+        'userId': 'u',
+        'data': {
+          'reasons': ['mocked'],
+        },
+      });
+      expect(fraud.type, GeoEventType.failedFraudCheck);
+      expect(fraud.data, {
+        'reasons': ['mocked'],
+      });
+      expect(fraud.tripStop, isNull);
+      expect(GeoEvent.fromJson({'id': 'e', 'type': 'user.entered_geofence'}).data, isNull);
+      expect(GeoEvent.fromJson({'id': 'e', 'data': 'not a map'}).data, isNull);
+      expect(
+          GeoEvent.fromJson({
+            'id': 'e',
+            'data': {'stop': 'nope'}
+          }).tripStop,
+          isNull);
+    });
+
+    test('TrackedUser.trip', () {
+      final user = TrackedUser.fromJson({'userId': 'courier-118', 'trip': stopsTripJson})!;
+      expect(user.trip!.id, 'trp_2');
+      expect(user.trip!.currentStop!.externalId, 'drop-b');
+      expect(TrackedUser.fromJson({'userId': 'u'})!.trip, isNull);
+      expect(TrackedUser.fromJson({'userId': 'u', 'trip': 'nope'})!.trip, isNull);
+    });
+
+    test('GeofenceRef and Geofence task ids are optional', () {
+      final ref = GeofenceRef.fromJson({'id': 'gf_1', 'externalProjectId': 'p', 'externalTaskId': 7})!;
+      expect(ref.externalProjectId, 'p');
+      expect(ref.externalTaskId, isNull);
+      final geofence = Geofence.fromJson({'id': 'gf_1', 'distance': 'far'});
+      expect(geofence.distance, isNull);
+      expect(geofence.externalProjectId, isNull);
+    });
+
+    test('TripStopStatus.fromName', () {
+      for (final s in TripStopStatus.values) {
+        expect(TripStopStatus.fromName(s.name), s);
+      }
+      expect(TripStopStatus.fromName('teleported'), isNull);
+      expect(TripStopStatus.fromName(null), isNull);
+    });
+
+    test('CheckPoint toMap and equality', () {
+      expect(const CheckPoint(1, 2).toMap(), {'latitude': 1.0, 'longitude': 2.0});
+      expect(const CheckPoint(1, 2, id: 'a').toMap(), {'id': 'a', 'latitude': 1.0, 'longitude': 2.0});
+      expect(const CheckPoint(1, 2, id: 'a'), const CheckPoint(1, 2, id: 'a'));
+      expect(const CheckPoint(1, 2, id: 'a') == const CheckPoint(1, 2), isFalse);
     });
 
     test('Coordinate reads plain and GeoJSON shapes', () {

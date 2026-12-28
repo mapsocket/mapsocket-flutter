@@ -86,7 +86,16 @@ enum GeoEventType {
   approachingTripDestination('user.approaching_trip_destination'),
   arrivedAtTripDestination('user.arrived_at_trip_destination'),
   arrivedAtWrongTripDestination('user.arrived_at_wrong_trip_destination'),
+
+  /// Trips with stops: the current stop's ETA reached the approaching threshold. See [GeoEvent.tripStop].
+  approachingTripStop('user.approaching_trip_stop'),
+
+  /// Trips with stops: the user reached the current stop. For the last stop it comes with [arrivedAtTripDestination].
+  arrivedAtTripStop('user.arrived_at_trip_stop'),
   stoppedTrip('user.stopped_trip'),
+
+  /// The location failed the project's fraud checks.
+  failedFraudCheck('user.failed_fraud_check'),
   unknown('unknown');
 
   const GeoEventType(this.value);
@@ -112,15 +121,31 @@ class Chain {
   }
 }
 
-/// A geofence as embedded in events and users.
+/// A geofence as embedded in events, users and geofence checks.
 class GeofenceRef {
-  const GeofenceRef({required this.id, this.tag, this.externalId, this.description, this.metadata});
+  const GeofenceRef({
+    required this.id,
+    this.tag,
+    this.externalId,
+    this.description,
+    this.metadata,
+    this.externalProjectId,
+    this.externalTaskId,
+  });
 
   final String id;
   final String? tag;
   final String? externalId;
   final String? description;
+
+  /// Not in geofence check results.
   final Map<String, Object?>? metadata;
+
+  /// Your project id for the geofence's task, when it has one (set from your server).
+  final String? externalProjectId;
+
+  /// Your task id, when the geofence has one.
+  final String? externalTaskId;
 
   static GeofenceRef? fromJson(Object? json) {
     final m = _mapOrNull(json);
@@ -131,6 +156,8 @@ class GeofenceRef {
       externalId: _string(m['externalId']),
       description: _string(m['description']),
       metadata: _mapOrNull(m['metadata']),
+      externalProjectId: _string(m['externalProjectId']),
+      externalTaskId: _string(m['externalTaskId']),
     );
   }
 }
@@ -151,6 +178,9 @@ class Geofence {
     this.dwellThresholdMinutes,
     this.stopDetection,
     this.currentlyOperating,
+    this.distance,
+    this.externalProjectId,
+    this.externalTaskId,
     this.raw = const {},
   });
 
@@ -173,6 +203,15 @@ class Geofence {
   final int? dwellThresholdMinutes;
   final bool? stopDetection;
   final bool? currentlyOperating;
+
+  /// [MapSocket.searchGeofences] only: meters from the search point to the geofence's edge (0 inside).
+  final double? distance;
+
+  /// Your project id for the geofence's task, when it has one (set from your server).
+  final String? externalProjectId;
+
+  /// Your task id, when the geofence has one.
+  final String? externalTaskId;
   final Map<String, Object?> raw;
 
   static Geofence fromJson(Object? json) {
@@ -191,6 +230,9 @@ class Geofence {
       dwellThresholdMinutes: _int(m['dwellThresholdMinutes']),
       stopDetection: _bool(m['stopDetection']),
       currentlyOperating: _bool(m['currentlyOperating']),
+      distance: _double(m['distance']),
+      externalProjectId: _string(m['externalProjectId']),
+      externalTaskId: _string(m['externalTaskId']),
       raw: m,
     );
   }
@@ -262,6 +304,7 @@ class GeoEvent {
     this.verification,
     this.createdAt,
     this.actualCreatedAt,
+    this.data,
     this.raw = const {},
   });
 
@@ -300,7 +343,15 @@ class GeoEvent {
 
   /// When the server received it.
   final String? actualCreatedAt;
+
+  /// Extra facts for some event types (free-form JSON), null for the others. Trip stop events carry `stopIndex`,
+  /// `stopCount` and `stop`; read them typed with [tripStop].
+  final Map<String, Object?>? data;
   final Map<String, Object?> raw;
+
+  /// The [data] of [GeoEventType.approachingTripStop] and [GeoEventType.arrivedAtTripStop], and of the
+  /// [GeoEventType.updatedTrip] a skipped stop sends; null for other events.
+  TripStopEventData? get tripStop => TripStopEventData.fromJson(data);
 
   static GeoEvent fromJson(Object? json) {
     final m = asJsonMap(json);
@@ -324,7 +375,33 @@ class GeoEvent {
       verification: _string(m['verification']),
       createdAt: _string(m['createdAt']),
       actualCreatedAt: _string(m['actualCreatedAt']),
+      data: _mapOrNull(m['data']),
       raw: m,
+    );
+  }
+}
+
+/// Which stop a trip stop event is about ([GeoEvent.tripStop]).
+class TripStopEventData {
+  const TripStopEventData({this.stopIndex, this.stopCount, required this.stop});
+
+  /// The stop's index, from 0.
+  final int? stopIndex;
+
+  /// How many stops the trip has.
+  final int? stopCount;
+  final TripStop stop;
+
+  /// From an event's `data`; null when it has no `stop` object.
+  static TripStopEventData? fromJson(Object? json) {
+    final m = _mapOrNull(json);
+    final stop = _mapOrNull(m?['stop']);
+    if (m == null || stop == null) return null;
+    final stopIndex = _int(m['stopIndex']);
+    return TripStopEventData(
+      stopIndex: stopIndex,
+      stopCount: _int(m['stopCount']),
+      stop: TripStop.fromJson(stop, position: stopIndex ?? 0),
     );
   }
 }
@@ -346,6 +423,7 @@ class TrackedUser {
     this.metadata,
     this.lastSeenAt,
     this.updatedAt,
+    this.trip,
     this.raw = const {},
   });
 
@@ -363,6 +441,10 @@ class TrackedUser {
   final Map<String, Object?>? metadata;
   final String? lastSeenAt;
   final String? updatedAt;
+
+  /// The user's active trip (started, approaching or arrived), or null. With a publishable key its stops have no
+  /// `metadata`.
+  final Trip? trip;
   final Map<String, Object?> raw;
 
   static TrackedUser? fromJson(Object? json) {
@@ -383,6 +465,7 @@ class TrackedUser {
       metadata: _mapOrNull(m['metadata']),
       lastSeenAt: _string(m['lastSeenAt']),
       updatedAt: _string(m['updatedAt']),
+      trip: m['trip'] is Map ? Trip.fromJson(m['trip']) : null,
       raw: m,
     );
   }
@@ -521,6 +604,161 @@ class ElevationResult {
   }
 }
 
+/// One sample of an elevation profile.
+class ElevationProfilePoint {
+  const ElevationProfilePoint({required this.latitude, required this.longitude, this.distance, this.elevation});
+
+  final double latitude;
+  final double longitude;
+
+  /// Meters along the line from its start.
+  final double? distance;
+
+  /// In the profile's units; null where there's no data.
+  final double? elevation;
+
+  static ElevationProfilePoint fromJson(Object? json) {
+    final m = asJsonMap(json);
+    return ElevationProfilePoint(
+      latitude: _double(m['latitude']) ?? 0,
+      longitude: _double(m['longitude']) ?? 0,
+      distance: _double(m['distance']),
+      elevation: _double(m['elevation']),
+    );
+  }
+}
+
+/// `POST /v1/elevation/profile` response: evenly spaced samples along a line, and the totals.
+class ElevationProfile {
+  const ElevationProfile({
+    required this.units,
+    this.length,
+    this.minElevation,
+    this.maxElevation,
+    this.ascent,
+    this.descent,
+    this.elevations = const [],
+    this.raw = const {},
+  });
+
+  /// The units of the elevations, [minElevation], [maxElevation], [ascent] and [descent]. Distances and [length]
+  /// are always meters.
+  final ElevationUnits units;
+
+  /// The line's length in meters.
+  final double? length;
+
+  /// The lowest sample with data; null when no sample has data. Likewise [maxElevation], [ascent] and [descent].
+  final double? minElevation;
+  final double? maxElevation;
+
+  /// Total climb: rises of 2 m or more between counted samples, added up.
+  final double? ascent;
+
+  /// Total descent, counted the same way.
+  final double? descent;
+  final List<ElevationProfilePoint> elevations;
+  final Map<String, Object?> raw;
+
+  static ElevationProfile fromJson(Object? json) {
+    final m = asJsonMap(json);
+    return ElevationProfile(
+      units: ElevationUnits.fromValue(_string(m['units'])),
+      length: _double(m['length']),
+      minElevation: _double(m['minElevation']),
+      maxElevation: _double(m['maxElevation']),
+      ascent: _double(m['ascent']),
+      descent: _double(m['descent']),
+      elevations: _mapList(m['elevations']).map(ElevationProfilePoint.fromJson).toList(),
+      raw: m,
+    );
+  }
+}
+
+/// A point for [MapSocket.checkPoints]. [id] is yours (≤128 characters), echoed back in the result.
+class CheckPoint {
+  const CheckPoint(this.latitude, this.longitude, {this.id});
+
+  final double latitude;
+  final double longitude;
+  final String? id;
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'latitude': latitude,
+        'longitude': longitude,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is CheckPoint && other.latitude == latitude && other.longitude == longitude && other.id == id;
+
+  @override
+  int get hashCode => Object.hash(latitude, longitude, id);
+
+  @override
+  String toString() => 'CheckPoint($latitude, $longitude${id == null ? '' : ', id: $id'})';
+}
+
+/// One point's answer from [MapSocket.checkPoints] (`POST /v1/geofences/check`): the enabled geofences it is
+/// inside, in their short form (no metadata).
+class PointCheckResult {
+  const PointCheckResult({
+    this.id,
+    required this.latitude,
+    required this.longitude,
+    required this.inside,
+    this.geofences = const [],
+    this.raw = const {},
+  });
+
+  /// The id you gave the point, if any.
+  final String? id;
+  final double latitude;
+  final double longitude;
+  final bool inside;
+  final List<GeofenceRef> geofences;
+  final Map<String, Object?> raw;
+
+  static PointCheckResult fromJson(Object? json) {
+    final m = asJsonMap(json);
+    final geofences = _mapList(m['geofences']).map(GeofenceRef.fromJson).whereType<GeofenceRef>().toList();
+    return PointCheckResult(
+      id: _string(m['id']),
+      latitude: _double(m['latitude']) ?? 0,
+      longitude: _double(m['longitude']) ?? 0,
+      inside: _bool(m['inside']) ?? geofences.isNotEmpty,
+      geofences: geofences,
+      raw: m,
+    );
+  }
+}
+
+/// The answer from [MapSocket.checkGeofence] (`GET /v1/geofences/{tag}/{externalId}/check`).
+class GeofenceCheckResult {
+  const GeofenceCheckResult({required this.inside, this.distance, this.geofence, this.raw = const {}});
+
+  final bool inside;
+
+  /// Meters from the point to the geofence's edge; 0 inside.
+  final double? distance;
+
+  /// The geofence in its short form (id, tag, externalId, description and, when it has a task, externalProjectId
+  /// and externalTaskId); no metadata.
+  final GeofenceRef? geofence;
+  final Map<String, Object?> raw;
+
+  static GeofenceCheckResult fromJson(Object? json) {
+    final m = asJsonMap(json);
+    return GeofenceCheckResult(
+      inside: _bool(m['inside']) ?? false,
+      distance: _double(m['distance']),
+      geofence: GeofenceRef.fromJson(m['geofence']),
+      raw: m,
+    );
+  }
+}
+
 /// A trip's ETA to its destination.
 class TripEta {
   const TripEta({this.duration, this.distance, this.source});
@@ -559,6 +797,74 @@ class TripDelay {
   }
 }
 
+/// One of a trip's stops. Trips with stops are planned by your server with its secret key; the app reads them in
+/// [Trip.stops]. A publishable key's responses leave out the stop's `metadata` (see [raw]).
+class TripStop {
+  const TripStop({
+    required this.index,
+    this.externalId,
+    this.geofenceTag,
+    this.geofenceExternalId,
+    this.location,
+    this.radius,
+    this.status,
+    required this.rawStatus,
+    this.approachingAt,
+    this.arrivedAt,
+    this.skippedAt,
+    this.eta,
+    this.raw = const {},
+  });
+
+  /// The stop's place in the trip, from 0.
+  final int index;
+
+  /// Your id for the stop, or null.
+  final String? externalId;
+
+  /// Together with [geofenceExternalId], the geofence the stop is; null for a point stop.
+  final String? geofenceTag;
+  final String? geofenceExternalId;
+
+  /// Where the stop is: the point given, a circle geofence's center, or a point on another geofence.
+  final Coordinate? location;
+
+  /// Point stops: meters from [location] that count as there; null for geofence stops.
+  final double? radius;
+
+  /// Null for a status this version doesn't know; see [rawStatus].
+  final TripStopStatus? status;
+  final String rawStatus;
+  final String? approachingAt;
+  final String? arrivedAt;
+  final String? skippedAt;
+
+  /// The current stop only: the ETA from the user's last location.
+  final TripEta? eta;
+  final Map<String, Object?> raw;
+
+  /// [position] is the index to use when the stop has none (its place in the list).
+  static TripStop fromJson(Object? json, {int position = 0}) {
+    final m = asJsonMap(json);
+    final rawStatus = _string(m['status']) ?? '';
+    return TripStop(
+      index: _int(m['index']) ?? position,
+      externalId: _string(m['externalId']),
+      geofenceTag: _string(m['geofenceTag']),
+      geofenceExternalId: _string(m['geofenceExternalId']),
+      location: Coordinate.fromJson(m['location']),
+      radius: _double(m['radius']),
+      status: TripStopStatus.fromName(rawStatus),
+      rawStatus: rawStatus,
+      approachingAt: _string(m['approachingAt']),
+      arrivedAt: _string(m['arrivedAt']),
+      skippedAt: _string(m['skippedAt']),
+      eta: TripEta.fromJson(m['eta']),
+      raw: m,
+    );
+  }
+}
+
 /// A trip.
 class Trip {
   const Trip({
@@ -580,6 +886,10 @@ class Trip {
     this.approachingAt,
     this.arrivedAt,
     this.endedAt,
+    this.externalProjectId,
+    this.externalTaskId,
+    this.stops = const [],
+    this.currentStopIndex,
     this.raw = const {},
   });
 
@@ -603,11 +913,33 @@ class Trip {
   final String? approachingAt;
   final String? arrivedAt;
   final String? endedAt;
+
+  /// Your project id, when your server linked the trip to a task (secret key only); else null.
+  final String? externalProjectId;
+
+  /// Your task id, when your server linked the trip to a task (secret key only); else null.
+  final String? externalTaskId;
+
+  /// A trip with stops: its stops in order, the last being the destination (the trip's destination fields, status
+  /// and ETA are about it). Empty for a single-destination trip. Stops are set by your server (secret key).
+  final List<TripStop> stops;
+
+  /// A trip with stops: the first stop still pending or approaching; null once every stop is done, and for a
+  /// single-destination trip.
+  final int? currentStopIndex;
   final Map<String, Object?> raw;
+
+  /// The stop at [currentStopIndex], if any.
+  TripStop? get currentStop {
+    final i = currentStopIndex;
+    if (i == null || i < 0 || i >= stops.length) return null;
+    return stops[i];
+  }
 
   static Trip fromJson(Object? json) {
     final m = asJsonMap(json);
     final rawStatus = _string(m['status']) ?? '';
+    final rawStops = m['stops'];
     return Trip(
       id: _string(m['id']) ?? '',
       externalId: _string(m['externalId']) ?? '',
@@ -627,6 +959,14 @@ class Trip {
       approachingAt: _string(m['approachingAt']),
       arrivedAt: _string(m['arrivedAt']),
       endedAt: _string(m['endedAt']),
+      externalProjectId: _string(m['externalProjectId']),
+      externalTaskId: _string(m['externalTaskId']),
+      stops: [
+        if (rawStops is List)
+          for (final (i, stop) in rawStops.indexed)
+            if (stop is Map) TripStop.fromJson(stop, position: i),
+      ],
+      currentStopIndex: _int(m['currentStopIndex']),
       raw: m,
     );
   }

@@ -218,7 +218,22 @@ enum TripStatus {
   }
 }
 
-/// Units for [MapSocket.getElevation].
+/// Trip stop statuses.
+enum TripStopStatus {
+  pending,
+  approaching,
+  arrived,
+  skipped;
+
+  static TripStopStatus? fromName(String? name) {
+    for (final s in values) {
+      if (s.name == name) return s;
+    }
+    return null;
+  }
+}
+
+/// Units for [MapSocket.getElevation] and [MapSocket.getElevationProfile].
 enum ElevationUnits {
   meters('m'),
   feet('ft');

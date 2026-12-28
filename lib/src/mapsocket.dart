@@ -19,7 +19,7 @@ import 'options.dart';
 /// ```
 abstract final class MapSocket {
   /// The plugin version, sent as `User-Agent: mapsocket-flutter/<version>` where the native SDK allows it.
-  static const version = '0.1.2';
+  static const version = '0.2.0';
   static const userAgent = 'mapsocket-flutter/$version';
 
   static const secretKeyMessage = 'Secret keys must never ship in apps; use a publishable key (pk_live_…)';
@@ -48,6 +48,21 @@ abstract final class MapSocket {
       throw MapSocketException.fromPlatformException(e);
     }
   }
+
+  static Future<List<Map<String, Object?>>> _invokeList(String method, [Map<String, Object?>? arguments]) async {
+    final result = await _invoke<Object?>(method, arguments);
+    if (result != null && result is! List) {
+      throw MapSocketException(
+        status: 0,
+        code: MapSocketErrorCode.invalidResponse,
+        message: '$method returned ${result.runtimeType}, expected a list.',
+      );
+    }
+    return (result as List<Object?>? ?? const []).whereType<Map<Object?, Object?>>().map(asJsonMap).toList();
+  }
+
+  static Never _invalid(String message) =>
+      throw MapSocketException(status: 0, code: MapSocketErrorCode.invalidRequest, message: message);
 
   static Future<Map<String, Object?>> _invokeMap(String method, [Map<String, Object?>? arguments]) async {
     final result = await _invoke<Object?>(method, arguments);
@@ -148,7 +163,7 @@ abstract final class MapSocket {
   /// Background tracking errors (iOS also reports `trackOnce` failures here).
   static Stream<MapSocketException> get errors => _payloads.where((p) => p['type'] == 'error').map(errorFromJson);
 
-  // ---------------------------------------------------------------- context, places, elevation
+  // ---------------------------------------------------------------- context, places, geofences, elevation
 
   /// The geofences, place, country and state at a point (`GET /v1/context`). Stateless.
   static Future<ContextResult> getContext(double latitude, double longitude) async =>
@@ -175,6 +190,56 @@ abstract final class MapSocket {
     return (result ?? const []).whereType<Map<Object?, Object?>>().map(Place.fromJson).toList();
   }
 
+  /// The project's geofences near a point, nearest first, each with its [Geofence.distance] (meters to its edge, 0
+  /// inside) (`GET /v1/search/geofences`). [radius] in meters (default 1000, max 50,000), [tags] keeps geofences with
+  /// one of these tags, [limit] default 50 (max 100). Stateless.
+  static Future<List<Geofence>> searchGeofences(
+    double latitude,
+    double longitude, {
+    double? radius,
+    List<String>? tags,
+    int? limit,
+  }) async {
+    final result = await _invokeList('searchGeofences', {
+      'latitude': latitude,
+      'longitude': longitude,
+      if (radius != null) 'radius': radius,
+      if (tags != null) 'tags': tags,
+      if (limit != null) 'limit': limit,
+    });
+    return result.map(Geofence.fromJson).toList();
+  }
+
+  /// Which of the project's enabled geofences each of 1–1,000 points is inside (`POST /v1/geofences/check`), in the
+  /// order of [points]. [tag] keeps geofences with this tag. Stateless: no user is updated and no events fire.
+  static Future<List<PointCheckResult>> checkPoints(List<CheckPoint> points, {String? tag}) async {
+    if (points.isEmpty || points.length > 1000) _invalid('checkPoints takes 1–1,000 points.');
+    final result = await _invokeList('checkPoints', {
+      'points': points.map((p) => p.toMap()).toList(),
+      if (tag != null) 'tag': tag,
+    });
+    return result.map(PointCheckResult.fromJson).toList();
+  }
+
+  /// Whether a point is inside one geofence, and how far it is from its edge
+  /// (`GET /v1/geofences/{tag}/{externalId}/check`). Checks a disabled geofence too. Stateless.
+  ///
+  /// Throws [MapSocketException] 404 `not_found` when the project has no such geofence.
+  static Future<GeofenceCheckResult> checkGeofence(
+    String tag,
+    String externalId,
+    double latitude,
+    double longitude,
+  ) async {
+    if (tag.isEmpty || externalId.isEmpty) _invalid('checkGeofence needs a tag and an externalId.');
+    return GeofenceCheckResult.fromJson(await _invokeMap('checkGeofence', {
+      'tag': tag,
+      'externalId': externalId,
+      'latitude': latitude,
+      'longitude': longitude,
+    }));
+  }
+
   /// Ground elevation for 1–100 points (`GET /v1/elevation`).
   static Future<ElevationResult> getElevation(
     List<Coordinate> points, {
@@ -189,6 +254,44 @@ abstract final class MapSocket {
     }
     return ElevationResult.fromJson(await _invokeMap('getElevation', {
       'points': points.map((p) => p.toMap()).toList(),
+      'units': units.value,
+    }));
+  }
+
+  /// The elevation profile along a line (`POST /v1/elevation/profile`): evenly spaced samples, the line's length,
+  /// the lowest and highest point, and the total ascent and descent. One API call, whatever the line's length.
+  ///
+  /// Give the line as exactly one of [line] (2–1,000 points, in order) or [polyline] (Google's encoded polyline, as
+  /// routing engines return it; [precision] is the decimal places it was encoded with, 5 (the API's default) or 6).
+  ///
+  /// Give at most one of [samples] (2–100, the first at the start and the last at the end) and [spacing] (meters
+  /// between samples, at least 1, plus one at the end; more than 100 samples that way is a 400). With neither, the
+  /// API takes 100 samples. [units] is for the elevations and totals; distances are always meters.
+  static Future<ElevationProfile> getElevationProfile({
+    List<Coordinate>? line,
+    String? polyline,
+    int? precision,
+    int? samples,
+    double? spacing,
+    ElevationUnits units = ElevationUnits.meters,
+  }) async {
+    if ((line == null) == (polyline == null)) _invalid('getElevationProfile takes either a line or a polyline.');
+    if (line != null && (line.length < 2 || line.length > 1000)) {
+      _invalid('getElevationProfile takes 2–1,000 points.');
+    }
+    if (polyline != null && (polyline.isEmpty || polyline.length > 20000)) {
+      _invalid('polyline must be 1–20,000 characters.');
+    }
+    if (precision != null && precision != 5 && precision != 6) _invalid('precision must be 5 or 6.');
+    if (samples != null && spacing != null) _invalid('Give samples or spacing, not both.');
+    if (samples != null && (samples < 2 || samples > 100)) _invalid('samples must be 2–100.');
+    if (spacing != null && !(spacing.isFinite && spacing >= 1)) _invalid('spacing must be at least 1 meter.');
+    return ElevationProfile.fromJson(await _invokeMap('getElevationProfile', {
+      if (line != null) 'line': line.map((p) => p.toMap()).toList(),
+      if (polyline != null) 'polyline': polyline,
+      if (precision != null) 'precision': precision,
+      if (samples != null) 'samples': samples,
+      if (spacing != null) 'spacing': spacing,
       'units': units.value,
     }));
   }
