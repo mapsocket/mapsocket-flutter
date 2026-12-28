@@ -165,10 +165,68 @@ public final class MapSocketFlutterPlugin: NSObject, FlutterPlugin, FlutterStrea
                 }
 
             case "getElevation":
-                let rawPoints = args["points"] as? [[String: Any]] ?? []
-                let points = try rawPoints.map { Coordinate(latitude: try Self.double($0, "latitude"), longitude: try Self.double($0, "longitude")) }
-                let units = ElevationUnits(rawValue: args["units"] as? String ?? "m") ?? .meters
+                let points = try Self.coordinates(args["points"])
+                let units = Self.elevationUnits(args)
                 run(result) { try Self.encode(try await MapSocket.getElevation(points, units: units)) }
+
+            case "getElevationProfile":
+                let sampling = try Self.sampling(args)
+                let units = Self.elevationUnits(args)
+                if let rawLine = args["line"], !(rawLine is NSNull) {
+                    let line = try Self.coordinates(rawLine)
+                    run(result) { try Self.encode(try await MapSocket.getElevationProfile(line, sampling: sampling, units: units)) }
+                } else if let polyline = args["polyline"] as? String {
+                    let precision = (args["precision"] as? NSNumber)?.intValue
+                    run(result) {
+                        try Self.encode(
+                            try await MapSocket.getElevationProfile(
+                                polyline: polyline, precision: precision, sampling: sampling, units: units
+                            )
+                        )
+                    }
+                } else {
+                    throw Self.invalid("line or polyline is required.")
+                }
+
+            case "searchGeofences":
+                let lat = try Self.double(args, "latitude")
+                let lng = try Self.double(args, "longitude")
+                let radius = (args["radius"] as? NSNumber)?.doubleValue
+                let tags = args["tags"] as? [String]
+                let limit = (args["limit"] as? NSNumber)?.intValue
+                run(result) {
+                    let geofences = try await MapSocket.searchGeofences(
+                        latitude: lat, longitude: lng, radius: radius, tags: tags, limit: limit
+                    )
+                    return try geofences.map { try Self.encode($0) }
+                }
+
+            case "checkPoints":
+                let rawPoints = args["points"] as? [[String: Any]] ?? []
+                let points = try rawPoints.map {
+                    CheckPoint(
+                        id: $0["id"] as? String,
+                        latitude: try Self.double($0, "latitude"),
+                        longitude: try Self.double($0, "longitude")
+                    )
+                }
+                let tag = args["tag"] as? String
+                run(result) {
+                    let results = try await MapSocket.checkPoints(points, tag: tag)
+                    return try results.map { try Self.encode($0) }
+                }
+
+            case "checkGeofence":
+                guard let tag = args["tag"] as? String, let externalId = args["externalId"] as? String else {
+                    throw Self.invalid("tag and externalId are required.")
+                }
+                let lat = try Self.double(args, "latitude")
+                let lng = try Self.double(args, "longitude")
+                run(result) {
+                    try Self.encode(
+                        try await MapSocket.checkGeofence(tag: tag, externalId: externalId, latitude: lat, longitude: lng)
+                    )
+                }
 
             case "startTrip":
                 let options = try Self.tripOptions(args)
@@ -231,6 +289,27 @@ public final class MapSocketFlutterPlugin: NSObject, FlutterPlugin, FlutterStrea
     static func double(_ args: [String: Any], _ key: String) throws -> Double {
         guard let n = args[key] as? NSNumber else { throw invalid("\(key) is required.") }
         return n.doubleValue
+    }
+
+    static func coordinates(_ value: Any?) throws -> [Coordinate] {
+        let raw = value as? [[String: Any]] ?? []
+        return try raw.map { Coordinate(latitude: try double($0, "latitude"), longitude: try double($0, "longitude")) }
+    }
+
+    static func elevationUnits(_ args: [String: Any]) -> ElevationUnits {
+        ElevationUnits(rawValue: args["units"] as? String ?? "m") ?? .meters
+    }
+
+    /// `samples` or `spacing` from Dart (at most one), or nil for the API's default.
+    static func sampling(_ args: [String: Any]) throws -> ElevationProfileSampling? {
+        let samples = args["samples"] as? NSNumber
+        let spacing = args["spacing"] as? NSNumber
+        switch (samples, spacing) {
+        case (nil, nil): return nil
+        case let (samples?, nil): return .samples(samples.intValue)
+        case let (nil, spacing?): return .spacing(spacing.doubleValue)
+        default: throw invalid("Give samples or spacing, not both.")
+        }
     }
 
     static func logLevel(_ name: String?) -> LogLevel {

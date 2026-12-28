@@ -5,11 +5,14 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import com.mapsocket.CheckPoint
 import com.mapsocket.Coordinate
 import com.mapsocket.DesiredAccuracy
+import com.mapsocket.ElevationProfile
 import com.mapsocket.ElevationResult
 import com.mapsocket.ElevationUnits
 import com.mapsocket.GeoEvent
+import com.mapsocket.GeofenceCheckResult
 import com.mapsocket.GeofenceRef
 import com.mapsocket.LocationUpdate
 import com.mapsocket.LogLevel
@@ -19,6 +22,7 @@ import com.mapsocket.MapSocketListener
 import com.mapsocket.MapSocketOptions
 import com.mapsocket.MapSocketPermissions
 import com.mapsocket.PlaceRef
+import com.mapsocket.PointCheckResult
 import com.mapsocket.RegionRef
 import com.mapsocket.TrackedUser
 import com.mapsocket.TrackingOptions
@@ -201,14 +205,60 @@ public class MapSocketFlutterPlugin :
                     }
                 }
                 "getElevation" -> {
+                    val points = coordinates(call.argument<List<Map<String, Any?>>>("points"))
+                    val units = elevationUnits(call)
+                    async(result) { elevationToMap(MapSocket.getElevation(points, units)) }
+                }
+                "getElevationProfile" -> {
+                    val line = call.argument<List<Map<String, Any?>>>("line")?.let(::coordinates)
+                    val polyline = call.argument<String>("polyline")
+                    val precision = call.argument<Number>("precision")?.toInt()
+                    val samples = call.argument<Number>("samples")?.toInt()
+                    val spacing = call.argument<Number>("spacing")?.toDouble()
+                    val units = elevationUnits(call)
+                    async(result) {
+                        val profile = when {
+                            line != null ->
+                                MapSocket.getElevationProfile(line = line, samples = samples, spacing = spacing, units = units)
+                            polyline != null -> MapSocket.getElevationProfile(
+                                polyline = polyline,
+                                precision = precision,
+                                samples = samples,
+                                spacing = spacing,
+                                units = units,
+                            )
+                            else -> invalid("line or polyline is required.")
+                        }
+                        elevationProfileToMap(profile)
+                    }
+                }
+                "searchGeofences" -> {
+                    val lat = call.requireDouble("latitude")
+                    val lng = call.requireDouble("longitude")
+                    val radius = call.argument<Number>("radius")?.toDouble()
+                    val tags = call.argument<List<String>>("tags")
+                    val limit = call.argument<Number>("limit")?.toInt()
+                    async(result) {
+                        MapSocket.searchGeofences(lat, lng, radius, tags, limit).map { jsonToMap(it.rawJson) }
+                    }
+                }
+                "checkPoints" -> {
                     val points = (call.argument<List<Map<String, Any?>>>("points") ?: emptyList()).map {
-                        Coordinate(
+                        CheckPoint(
                             (it["latitude"] as? Number)?.toDouble() ?: invalid("Each point needs a latitude."),
                             (it["longitude"] as? Number)?.toDouble() ?: invalid("Each point needs a longitude."),
+                            it["id"] as? String,
                         )
                     }
-                    val units = if (call.argument<String>("units") == "ft") ElevationUnits.FEET else ElevationUnits.METERS
-                    async(result) { elevationToMap(MapSocket.getElevation(points, units)) }
+                    val tag = call.argument<String>("tag")
+                    async(result) { MapSocket.checkPoints(points, tag).map(::pointCheckToMap) }
+                }
+                "checkGeofence" -> {
+                    val tag = call.requireString("tag")
+                    val externalId = call.requireString("externalId")
+                    val lat = call.requireDouble("latitude")
+                    val lng = call.requireDouble("longitude")
+                    async(result) { geofenceCheckToMap(MapSocket.checkGeofence(tag, externalId, lat, lng)) }
                 }
                 "startTrip" -> {
                     val options = tripOptions(call.arguments.asStringMap())
@@ -358,6 +408,16 @@ public class MapSocketFlutterPlugin :
         metadata = args["metadata"].asStringMapOrNull(),
     )
 
+    private fun coordinates(points: List<Map<String, Any?>>?): List<Coordinate> = (points ?: emptyList()).map {
+        Coordinate(
+            (it["latitude"] as? Number)?.toDouble() ?: invalid("Each point needs a latitude."),
+            (it["longitude"] as? Number)?.toDouble() ?: invalid("Each point needs a longitude."),
+        )
+    }
+
+    private fun elevationUnits(call: MethodCall): ElevationUnits =
+        if (call.argument<String>("units") == "ft") ElevationUnits.FEET else ElevationUnits.METERS
+
     private fun logLevel(name: String?): LogLevel =
         LogLevel.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: LogLevel.WARNING
 
@@ -374,6 +434,8 @@ public class MapSocketFlutterPlugin :
         "externalId" to g.externalId,
         "description" to g.description,
         "metadata" to g.metadata,
+        "externalProjectId" to g.externalProjectId,
+        "externalTaskId" to g.externalTaskId,
     )
 
     private fun placeRefToMap(p: PlaceRef?): Map<String, Any?>? = p?.let {
@@ -400,6 +462,7 @@ public class MapSocketFlutterPlugin :
         "metadata" to u.metadata,
         "lastSeenAt" to u.lastSeenAt,
         "updatedAt" to u.updatedAt,
+        "trip" to u.trip?.let { jsonToMap(it.rawJson) },
     )
 
     private fun locationUpdateToMap(u: LocationUpdate): Map<String, Any?> = mapOf(
@@ -421,6 +484,40 @@ public class MapSocketFlutterPlugin :
         "elevations" to r.elevations.map {
             mapOf("latitude" to it.latitude, "longitude" to it.longitude, "elevation" to it.elevation)
         },
+    )
+
+    private fun elevationProfileToMap(p: ElevationProfile): Map<String, Any?> = mapOf(
+        "units" to p.units.value,
+        "length" to p.length,
+        "minElevation" to p.minElevation,
+        "maxElevation" to p.maxElevation,
+        "ascent" to p.ascent,
+        "descent" to p.descent,
+        "elevations" to p.elevations.map {
+            mapOf(
+                "latitude" to it.latitude,
+                "longitude" to it.longitude,
+                "distance" to it.distance,
+                "elevation" to it.elevation,
+            )
+        },
+    )
+
+    /** Check results come in the geofences' short form, without metadata. */
+    private fun shortGeofenceToMap(g: GeofenceRef): Map<String, Any?> = geofenceRefToMap(g) - "metadata"
+
+    private fun pointCheckToMap(r: PointCheckResult): Map<String, Any?> = mapOf(
+        "id" to r.id,
+        "latitude" to r.latitude,
+        "longitude" to r.longitude,
+        "inside" to r.inside,
+        "geofences" to r.geofences.map(::shortGeofenceToMap),
+    )
+
+    private fun geofenceCheckToMap(r: GeofenceCheckResult): Map<String, Any?> = mapOf(
+        "inside" to r.inside,
+        "distance" to r.distance,
+        "geofence" to r.geofence?.let(::shortGeofenceToMap),
     )
 
     private fun errorToMap(e: MapSocketError): Map<String, Any?> = mapOf(

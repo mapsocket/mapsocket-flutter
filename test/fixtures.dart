@@ -111,3 +111,56 @@ const tripResultJson = <String, Object?>{
     },
   ],
 };
+
+const stopsTripJson = <String, Object?>{
+  'id': 'trp_2',
+  'externalId': 'route-7',
+  'userId': 'courier-118',
+  'externalProjectId': 'proj-1',
+  'externalTaskId': 'task-9',
+  'mode': 'truck',
+  'status': 'started',
+  'currentStopIndex': 1,
+  'stops': [
+    {
+      'index': 0,
+      'externalId': 'drop-a',
+      'geofenceTag': 'customer',
+      'geofenceExternalId': 'c-1',
+      'location': {
+        'type': 'Point',
+        'coordinates': [-122.41, 37.77],
+      },
+      'status': 'arrived',
+      'approachingAt': '2026-12-11T10:05:00.000Z',
+      'arrivedAt': '2026-12-11T10:10:00.000Z',
+    },
+    {
+      'index': 1,
+      'externalId': 'drop-b',
+      'location': {
+        'type': 'Point',
+        'coordinates': [-122.27, 37.80],
+      },
+      'radius': 75,
+      'status': 'approaching',
+      'eta': {'duration': 4.5, 'distance': 1200},
+    },
+    'not a stop',
+    {'status': 'rerouted'},
+  ],
+};
+
+const geofenceSearchJson = <Object?>[
+  {
+    'id': 'gf_2',
+    'type': 'polygon',
+    'tag': 'store',
+    'externalId': 'oak-01',
+    'externalProjectId': 'proj-1',
+    'externalTaskId': 'task-2',
+    'enabled': true,
+    'distance': 0,
+  },
+  {'id': 'gf_3', 'type': 'circle', 'tag': 'store', 'externalId': 'oak-02', 'radius': 50, 'distance': 812.4},
+];

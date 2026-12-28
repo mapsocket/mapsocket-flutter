@@ -1,13 +1,13 @@
 # MapSocket for Flutter
 
-Background location tracking, geofence, place, region and trip events, place search and elevation for Flutter apps,
-backed by the [MapSocket API](https://mapsocket.com/docs/api/).
+Background location tracking, geofence, place, region and trip events, place and geofence search, geofence checks
+and elevation for Flutter apps, backed by the [MapSocket API](https://mapsocket.com/docs/api/).
 
 This plugin wraps the native MapSocket SDKs, which do the tracking, offline queueing, retries and stationary
 detection:
 
-- iOS: [mapsocket-ios](https://github.com/mapsocket/mapsocket-ios) 0.1.2 (iOS 15+)
-- Android: [mapsocket-android](https://github.com/mapsocket/mapsocket-android) 0.1.1 (minSdk 24 for this plugin)
+- iOS: [mapsocket-ios](https://github.com/mapsocket/mapsocket-ios) 0.2.0 (iOS 15+)
+- Android: [mapsocket-android](https://github.com/mapsocket/mapsocket-android) 0.2.0 (minSdk 24 for this plugin)
 
 MIT licence. On [pub.dev](https://pub.dev/packages/mapsocket_flutter).
 
@@ -20,7 +20,7 @@ flutter pub add mapsocket_flutter
 ### Android: JitPack
 
 The Android SDK isn't on Maven Central yet; the plugin pulls it from [JitPack](https://jitpack.io) as
-`com.github.mapsocket:mapsocket-android:v0.1.1`. The plugin adds the JitPack repository to your Gradle projects
+`com.github.mapsocket:mapsocket-android:v0.2.0`. The plugin adds the JitPack repository to your Gradle projects
 itself. If your app declares repositories centrally in `android/settings.gradle(.kts)`
 (`dependencyResolutionManagement` with `RepositoriesMode.FAIL_ON_PROJECT_REPOS`), add it there:
 
@@ -51,13 +51,13 @@ To use a newer MapSocket Android SDK release than the one this plugin version de
 `android/gradle.properties`:
 
 ```properties
-mapsocket.androidSdkVersion=0.1.1
+mapsocket.androidSdkVersion=0.2.0
 ```
 
 ### iOS: CocoaPods or Swift Package Manager
 
 With Swift Package Manager (on by default in current Flutter; see `flutter config`), nothing else is needed: the
-plugin's `Package.swift` depends on `https://github.com/mapsocket/mapsocket-ios.git` from `0.1.2`.
+plugin's `Package.swift` depends on `https://github.com/mapsocket/mapsocket-ios.git` from `0.2.0`.
 
 With CocoaPods, add the MapSocket iOS SDK to `ios/Podfile` from GitHub, inside the `Runner` target. (CocoaPods trunk
 stopped accepting new pods in December 2026, so the SDK is not on trunk; the plugin's podspec only names it.)
@@ -65,7 +65,7 @@ stopped accepting new pods in December 2026, so the SDK is not on trunk; the plu
 ```ruby
 target 'Runner' do
   use_frameworks!
-  pod 'MapSocket', :git => 'https://github.com/mapsocket/mapsocket-ios.git', :tag => 'v0.1.2'
+  pod 'MapSocket', :git => 'https://github.com/mapsocket/mapsocket-ios.git', :tag => 'v0.2.0'
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
 end
 ```
@@ -211,6 +211,36 @@ final elevation = await MapSocket.getElevation(
   const [Coordinate(36.5785, -118.2923)],
   units: ElevationUnits.feet,
 );
+
+// A profile along a line (2–1,000 points) or an encoded polyline: samples, length, min/max, ascent and descent.
+final profile = await MapSocket.getElevationProfile(
+  line: const [Coordinate(36.5785, -118.2923), Coordinate(36.5868, -118.2400)],
+  samples: 50, // or spacing: 25 (meters); neither: 100 samples
+);
+print('${profile.length} m, up ${profile.ascent} ${profile.units.value}');
+final fromRoute = await MapSocket.getElevationProfile(polyline: encodedPolyline, precision: 5);
+```
+
+### Geofence search and checks
+
+All three are stateless: no user is updated and no events fire.
+
+```dart
+// The project's geofences near a point, nearest first, with the distance to each one's edge (0 inside).
+final nearby = await MapSocket.searchGeofences(37.7749, -122.4194, radius: 2000, tags: ['store']);
+print('${nearby.first.externalId} is ${nearby.first.distance} m away');
+
+// Which geofences each of up to 1,000 points is inside, in input order. The id is yours and comes back.
+final results = await MapSocket.checkPoints([
+  const CheckPoint(37.7749, -122.4194, id: 'stop-1'),
+  const CheckPoint(37.8044, -122.2712, id: 'stop-2'),
+], tag: 'store');
+for (final r in results) {
+  print('${r.id}: ${r.inside ? r.geofences.map((g) => g.externalId).join(', ') : 'outside'}');
+}
+
+// One geofence: inside or not, and how far from its edge. A 404 `not_found` if the project has no such geofence.
+final check = await MapSocket.checkGeofence('store', 'sf-01', 37.7749, -122.4194);
 ```
 
 ### Trips
@@ -224,6 +254,24 @@ await MapSocket.startTrip(const TripOptions(
 ));
 await MapSocket.updateTrip(const TripUpdate(status: TripStatus.arrived));
 await MapSocket.completeTrip(); // or cancelTrip(); both default to the active trip
+```
+
+**Trips with stops.** A trip with several stops, or one linked to your project and task ids, needs a secret key, so
+your server starts it. The app sees it in `TripResult.trip` and in `TrackedUser.trip` (the user's active trip):
+`stops` (each a `TripStop` with its `status`, location and, for the current stop, `eta`), `currentStopIndex` /
+`currentStop`, `externalProjectId` and `externalTaskId`. Reaching a stop fires `GeoEventType.approachingTripStop` and
+`GeoEventType.arrivedAtTripStop`; read which stop from `event.tripStop`:
+
+```dart
+MapSocket.events.listen((batch) {
+  for (final event in batch.events) {
+    if (event.type == GeoEventType.arrivedAtTripStop) {
+      final stop = event.tripStop!;
+      print('Arrived at stop ${stop.stopIndex! + 1} of ${stop.stopCount}: ${stop.stop.externalId}');
+    }
+  }
+  print('Next stop: ${batch.user?.trip?.currentStop?.externalId}');
+});
 ```
 
 ### Errors
@@ -254,6 +302,10 @@ failed track calls for later; `isRetryable` tells you whether an error was of th
 | `getContext(lat, lng)` → `ContextResult` | `GET /v1/context` |
 | `searchPlaces(lat, lng, {radius, limit, chains, categories})` → `List<Place>` | `GET /v1/search/places` |
 | `getElevation(points, {units})` → `ElevationResult` | 1–100 points |
+| `getElevationProfile({line or polyline, precision, samples or spacing, units})` → `ElevationProfile` | `POST /v1/elevation/profile`; 2–1,000 points |
+| `searchGeofences(lat, lng, {radius, tags, limit})` → `List<Geofence>` | `GET /v1/search/geofences`; with `distance` |
+| `checkPoints(points, {tag})` → `List<PointCheckResult>` | `POST /v1/geofences/check`; 1–1,000 `CheckPoint`s |
+| `checkGeofence(tag, externalId, lat, lng)` → `GeofenceCheckResult` | `GET /v1/geofences/{tag}/{externalId}/check` |
 | `startTrip`, `updateTrip`, `completeTrip`, `cancelTrip` → `TripResult` | `getActiveTripId()` |
 
 Models keep the API's original JSON in `raw` for fields this version doesn't model yet. Event types unknown to this
@@ -261,8 +313,8 @@ version parse as `GeoEventType.unknown` with the string in `rawType`.
 
 ## Platform differences
 
-- **User-Agent:** iOS requests are sent as `mapsocket-flutter/0.1.2`. The Android SDK 0.1.1 has no User-Agent
-  override, so Android requests go out as `mapsocket-android/0.1.1`.
+- **User-Agent:** iOS requests are sent as `mapsocket-flutter/0.2.0`. The Android SDK 0.2.0 has no User-Agent
+  override, so Android requests go out as `mapsocket-android/0.2.0`.
 - **Permissions:** Android 11+ sends the user to Settings for "Allow all the time"; `requestPermissions` asks for
   foreground access (and notifications on Android 13+) first, then background. Android can't tell "not asked" from
   "denied" on its own; the plugin remembers whether it asked.
@@ -277,7 +329,7 @@ Each call carries `latitude`, `longitude`, `accuracy`, `recordedAt`, `stopped` (
 (app state), `mocked` (the OS's mock / simulated-location flag), `deviceType`, `deviceOS`, `deviceMake`,
 `deviceModel`, a per-install `deviceId`, and your `description` and `metadata`.
 
-The native SDKs this plugin uses by default (iOS 0.1.2, Android 0.1.1) also send these device-reported fields:
+The native SDKs this plugin uses by default (iOS 0.2.0, Android 0.2.0) also send these device-reported fields:
 
 - `speed` (m/s) and `course` (degrees, 0–360) from the fix, left out when the OS reports them as unknown;
 - `emulator`: the iOS Simulator, or an Android emulator detected from `Build` fingerprint/model/hardware checks;
