@@ -1,8 +1,6 @@
 # Changelog
 
-## Unreleased
-
-Waits for the MapSocket iOS SDK 0.3.0 and Android SDK 0.3.0, which aren't released yet.
+## 0.3.0
 
 - Uses the MapSocket iOS SDK 0.3.0 (the pod dependency is now `~> 0.3.0`; Swift Package Manager `from: "0.3.0"`) and
   the MapSocket Android SDK 0.3.0 by default. Older native SDKs no longer build with the plugin, so
