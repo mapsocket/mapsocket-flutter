@@ -1,8 +1,8 @@
 #
-# CocoaPods spec for the Flutter plugin. Depends on the MapSocket pod 0.2.0, which is not on CocoaPods trunk (read-only
+# CocoaPods spec for the Flutter plugin. Depends on the MapSocket pod 0.3.0, which is not on CocoaPods trunk (read-only
 # since December 2026): the app's Podfile must take it from git (see README):
 #
-#   pod 'MapSocket', :git => 'https://github.com/mapsocket/mapsocket-ios.git', :tag => 'v0.2.0'
+#   pod 'MapSocket', :git => 'https://github.com/mapsocket/mapsocket-ios.git', :tag => 'v0.3.0'
 #
 Pod::Spec.new do |s|
   s.name             = 'mapsocket_flutter'
@@ -20,7 +20,7 @@ endpoints.
   s.source_files     = 'mapsocket_flutter/Sources/mapsocket_flutter/**/*.swift'
   s.resource_bundles = { 'mapsocket_flutter_privacy' => ['mapsocket_flutter/Sources/mapsocket_flutter/PrivacyInfo.xcprivacy'] }
   s.dependency 'Flutter'
-  s.dependency 'MapSocket', '~> 0.2.0'
+  s.dependency 'MapSocket', '~> 0.3.0'
   s.platform = :ios, '15.0'
 
   # Flutter.framework does not contain a i386 slice.

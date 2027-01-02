@@ -7,6 +7,8 @@ class MapSocketOptions {
     this.baseUrl = defaultBaseUrl,
     this.logLevel = LogLevel.warning,
     this.timeout = const Duration(seconds: 10),
+    this.attestation = false,
+    this.cloudProjectNumber,
   });
 
   static const defaultBaseUrl = 'https://api.mapsocket.com';
@@ -20,10 +22,30 @@ class MapSocketOptions {
   /// Per-request timeout.
   final Duration timeout;
 
+  /// Device attestation for MapSocket's fraud checks. Off by default: nothing changes until you turn it on.
+  ///
+  /// - iOS: Apple's App Attest. Add the **App Attest** capability in Xcode (entitlement
+  ///   `com.apple.developer.devicecheck.appattest-environment`) and set your Team ID and bundle ID in the MapSocket
+  ///   dashboard.
+  /// - Android: Google Play Integrity. Link a Google Cloud project to the app in the Play Console, upload that
+  ///   project's service account key and your package name in the MapSocket dashboard, and set
+  ///   [cloudProjectNumber] if the app is distributed outside Google Play. Needs Android 7.0 (API 24) or later.
+  ///
+  /// It needs a paid plan. The native SDKs run it in the background, never delay tracking, and skip it silently
+  /// where it can't run (iOS Simulator, Android emulators without the Play Store, older devices). The verdict comes
+  /// back on track results as `user.fraud.device`.
+  final bool attestation;
+
+  /// Android only: the number of the Google Cloud project with the Play Integrity API, for apps distributed outside
+  /// Google Play. Apps on Google Play use the project linked in the Play Console and leave it null. iOS ignores it.
+  final int? cloudProjectNumber;
+
   Map<String, Object?> toMap() => {
         'baseUrl': baseUrl,
         'logLevel': logLevel.name,
         'timeoutMillis': timeout.inMilliseconds,
+        'attestation': attestation,
+        if (cloudProjectNumber != null) 'cloudProjectNumber': cloudProjectNumber,
       };
 }
 
