@@ -945,7 +945,10 @@ void main() {
       expect(AttestationVerdict.fromName('failed'), AttestationVerdict.failed);
       expect(AttestationVerdict.fromName('unknown'), AttestationVerdict.unknown);
       expect(AttestationVerdict.fromName('other'), AttestationVerdict.other);
-      expect(AttestationVerdict.fromName(null), AttestationVerdict.other);
+      // Missing or empty reads as unknown, as on the native SDKs.
+      expect(AttestationVerdict.fromName(null), AttestationVerdict.unknown);
+      expect(AttestationVerdict.fromName(''), AttestationVerdict.unknown);
+      expect(DeviceAttestation.fromJson({'platform': 'ios'})!.verdict, AttestationVerdict.unknown);
       final device = DeviceAttestation.fromJson({'platform': 'android', 'verdict': 'suspicious'})!;
       expect(device.verdict, AttestationVerdict.other);
       expect(device.rawVerdict, 'suspicious');

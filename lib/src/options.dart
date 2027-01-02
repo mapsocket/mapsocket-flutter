@@ -31,7 +31,7 @@ class MapSocketOptions {
   ///   project's service account key and your package name in the MapSocket dashboard, and set
   ///   [cloudProjectNumber] if the app is distributed outside Google Play. Needs Android 7.0 (API 24) or later.
   ///
-  /// It needs a paid plan. The native SDKs run it in the background, never delay tracking, and skip it silently
+  /// It isn't on the free Sandbox: it needs pay as you go. The native SDKs run it in the background, never delay tracking, and skip it silently
   /// where it can't run (iOS Simulator, Android emulators without the Play Store, older devices). The verdict comes
   /// back on track results as `user.fraud.device`.
   final bool attestation;

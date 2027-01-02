@@ -342,13 +342,13 @@ The native SDKs this plugin uses by default (iOS 0.3.0, Android 0.3.0) also send
 
 They only add to MapSocket's server-side fraud score. Nothing on the device is blocked or changes because of them,
 and they need no extra permissions. `speed`, `course`, `emulator` and `rooted` came with iOS 0.1.2 and Android
-0.1.1, `timeZone` with iOS 0.2.0 and Android 0.2.0.
+0.1.1, `timeZone` with iOS 0.3.0 and Android 0.3.0.
 
 ## Device attestation
 
 Off by default. With `attestation: true`, the native SDKs prove to MapSocket that track calls come from your genuine
 app on a real device: Apple's App Attest on iOS, Google Play Integrity on Android. The verdict feeds MapSocket's fraud
-checks. It needs a paid plan.
+checks. It isn't on the free Sandbox: it needs pay as you go.
 
 ```dart
 await MapSocket.initialize('pk_live_example', options: const MapSocketOptions(attestation: true));

@@ -471,7 +471,6 @@ public class MapSocketFlutterPlugin :
         "fraud" to u.fraud?.let { jsonToMap(it.rawJson) },
     )
 
-    /** `user.fraud` as the API sends it to a publishable key: `passed` and `device` (the same shape iOS sends). */
     private fun locationUpdateToMap(u: LocationUpdate): Map<String, Any?> = mapOf(
         "location" to mapOf(
             "latitude" to u.location.latitude,

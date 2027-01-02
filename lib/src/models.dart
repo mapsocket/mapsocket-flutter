@@ -417,7 +417,9 @@ enum AttestationVerdict {
   /// A value this plugin version doesn't know; see [DeviceAttestation.rawVerdict].
   other;
 
+  /// A missing or empty verdict reads as [unknown], as on the native SDKs.
   static AttestationVerdict fromName(String? name) {
+    if (name == null || name.isEmpty) return unknown;
     for (final v in values) {
       if (v != other && v.name == name) return v;
     }
@@ -533,6 +535,7 @@ class TrackedUser {
   /// The user's active trip (started, approaching or arrived), or null. With a publishable key its stops have no
   /// `metadata`.
   final Trip? trip;
+
   /// The fraud check on the user's last fix, when the API sends one.
   final UserFraud? fraud;
   final Map<String, Object?> raw;
