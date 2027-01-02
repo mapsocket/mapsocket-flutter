@@ -158,6 +158,9 @@ public class MapSocketFlutterPlugin :
                             baseUrl = call.argument<String>("baseUrl") ?: "https://api.mapsocket.com",
                             logLevel = logLevel(call.argument<String>("logLevel")),
                             timeoutMillis = call.argument<Number>("timeoutMillis")?.toInt() ?: 10_000,
+                            // Play Integrity; the Android SDK skips it on API < 24 and where Play Integrity can't run.
+                            attestation = call.argument<Boolean>("attestation") ?: false,
+                            cloudProjectNumber = call.argument<Number>("cloudProjectNumber")?.toLong(),
                         ),
                     )
                     // The Android SDK has no User-Agent override yet; requests go out as mapsocket-android/<version>.
@@ -460,9 +463,12 @@ public class MapSocketFlutterPlugin :
         "country" to regionToMap(u.country),
         "state" to regionToMap(u.state),
         "metadata" to u.metadata,
+        "recordedAt" to u.recordedAt,
         "lastSeenAt" to u.lastSeenAt,
         "updatedAt" to u.updatedAt,
         "trip" to u.trip?.let { jsonToMap(it.rawJson) },
+        // The API's own JSON, like `trip`: keeps verdicts and fields this plugin doesn't know, as trackOnce and iOS do.
+        "fraud" to u.fraud?.let { jsonToMap(it.rawJson) },
     )
 
     private fun locationUpdateToMap(u: LocationUpdate): Map<String, Any?> = mapOf(
