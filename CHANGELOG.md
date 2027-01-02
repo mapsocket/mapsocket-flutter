@@ -17,6 +17,9 @@ Waits for the MapSocket iOS SDK 0.3.0 and Android SDK 0.3.0, which aren't releas
   `rawVerdict`, `attestedAt`, `expiresAt`), `AttestationVerdict` (`passed`, `failed`, `unknown`, `other`), and
   `TrackedUser.recordedAt`. Android event batches now carry `fraud` and `recordedAt` on the user too.
 - Track calls send `timeZone`, the device's IANA time zone. The native SDKs add it; there is no option.
+- Android: `user.fraud` in event batches is the API's own JSON, as on `trackOnce()` and iOS, so a verdict this
+  plugin doesn't know arrives as `AttestationVerdict.other` with its `rawVerdict`.
+- Android: a `mapsocket.androidSdkVersion` below 0.3.0 stops the build with a message saying so.
 
 ## 0.2.0
 

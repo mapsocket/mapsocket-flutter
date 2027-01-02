@@ -8,7 +8,6 @@ import android.os.Looper
 import com.mapsocket.CheckPoint
 import com.mapsocket.Coordinate
 import com.mapsocket.DesiredAccuracy
-import com.mapsocket.DeviceAttestation
 import com.mapsocket.ElevationProfile
 import com.mapsocket.ElevationResult
 import com.mapsocket.ElevationUnits
@@ -31,7 +30,6 @@ import com.mapsocket.TripMode
 import com.mapsocket.TripOptions
 import com.mapsocket.TripStatus
 import com.mapsocket.TripUpdate
-import com.mapsocket.UserFraud
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -469,23 +467,11 @@ public class MapSocketFlutterPlugin :
         "lastSeenAt" to u.lastSeenAt,
         "updatedAt" to u.updatedAt,
         "trip" to u.trip?.let { jsonToMap(it.rawJson) },
-        "fraud" to fraudToMap(u.fraud),
+        // The API's own JSON, like `trip`: keeps verdicts and fields this plugin doesn't know, as trackOnce and iOS do.
+        "fraud" to u.fraud?.let { jsonToMap(it.rawJson) },
     )
 
     /** `user.fraud` as the API sends it to a publishable key: `passed` and `device` (the same shape iOS sends). */
-    private fun fraudToMap(f: UserFraud?): Map<String, Any?>? = f?.let {
-        mapOf("passed" to it.passed, "device" to deviceToMap(it.device))
-    }
-
-    private fun deviceToMap(d: DeviceAttestation?): Map<String, Any?>? = d?.let {
-        mapOf(
-            "platform" to it.platform,
-            "verdict" to it.verdict.value,
-            "attestedAt" to it.attestedAt,
-            "expiresAt" to it.expiresAt,
-        )
-    }
-
     private fun locationUpdateToMap(u: LocationUpdate): Map<String, Any?> = mapOf(
         "location" to mapOf(
             "latitude" to u.location.latitude,
