@@ -47,7 +47,7 @@ void main() {
         'logLevel': 'debug',
         'timeoutMillis': 5000,
         'attestation': false,
-        'userAgent': 'mapsocket-flutter/0.2.0',
+        'userAgent': 'mapsocket-flutter/0.3.0',
       });
     });
 
