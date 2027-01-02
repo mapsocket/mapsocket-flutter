@@ -30,9 +30,13 @@ val mapsocketAndroidVersion: String =
     (findProperty("mapsocket.androidSdkVersion") as String?)?.trim()?.removePrefix("v")?.takeIf { it.isNotEmpty() }
         ?: "0.3.0"
 
+val localSdkRepo: String? =
+    (findProperty("mapsocket.androidMavenRepo") as String?) ?: System.getenv("MAPSOCKET_ANDROID_MAVEN_REPO")
+
 // An older pin (the 0.2.0 README suggested `mapsocket.androidSdkVersion=0.2.0`) can't compile this plugin: say so plainly
-// rather than fail later in compileKotlin on the attestation names.
-run {
+// rather than fail later in compileKotlin on the attestation names. Not for a local SDK folder: an unreleased checkout
+// can still carry the previous version number.
+if (localSdkRepo == null) {
     val parts = mapsocketAndroidVersion.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
     val (major, minor) = parts.getOrElse(0) { 0 } to parts.getOrElse(1) { 0 }
     if (major == 0 && minor < 3) {
@@ -42,8 +46,6 @@ run {
         )
     }
 }
-val localSdkRepo: String? =
-    (findProperty("mapsocket.androidMavenRepo") as String?) ?: System.getenv("MAPSOCKET_ANDROID_MAVEN_REPO")
 
 rootProject.allprojects {
     repositories {
